@@ -1,0 +1,6 @@
+@"
+node_modules/
+dist/
+.vite/
+*.local
+"@ | Set-Content -Path .gitignore -Encoding UTF8
