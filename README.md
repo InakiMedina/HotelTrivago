@@ -110,7 +110,7 @@ docker compose up --build
 - Client Portal: http://localhost:5173/client/
 - Employee Portal: http://localhost:5173/employee/
 - Backend API: http://localhost:8000
-- API Documentation: http://localhost:8000/docs
+- API contract: [`contracts/openapi.yaml`](contracts/openapi.yaml), backend guide: [`docs/backend/README.md`](docs/backend/README.md)
 - MongoDB Engine: localhost:27017
 
 #### Branching Strategy

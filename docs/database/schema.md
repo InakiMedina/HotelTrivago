@@ -4,7 +4,7 @@
 **Scope**: authentication and room catalog (FR-1 to FR-7, FR-14) — everything the M3 test cases (TC-001 to TC-023) need.
 **Code**: [`backend/src/db/`](../../backend/src/db/)
 
-Phase 1 has 6 collections. Reservations, client payments, staff HR data and payroll (phase 2) are not included yet: they depend on open questions about the architecture docs.
+Phase 1 has 6 collections. Phase 2 (section 2.1) adds 6 more for reservations, payments, staff HR data, payroll and hotel policies.
 
 ---
 
@@ -124,6 +124,27 @@ The 60 physical rooms. No M3 test case uses them yet, but the overbooking capaci
 | `current_booking_id` | ObjectId or null | Phase 2 | BR-11 |
 | `updated_at` | date | — | — |
 
+### 2.1 Phase 2 collections
+
+Validators in [`backend/src/db/schemas/`](../../backend/src/db/schemas/); behaviour in [`docs/backend/README.md`](../backend/README.md).
+
+| Collection | Purpose | Key fields |
+| --- | --- | --- |
+| `reservations` | A booking of virtual rooms (BR-25) | `user_id`, `status`, `check_in`/`check_out` (`YYYY-MM-DD`), `virtual_rooms[]`, `total_cents`, `paid_cents`, `refunded_cents`, `payment_status` (`authorized`, `captured`, `voided`), `card_id`, `capture_on` |
+| `payments` | Simulated ledger | `reservation_id`, `type` (`authorization`, `capture`, `void`, `refund`, `extra_charge`, `rebooking_fee`), `amount_cents`, `reason` |
+| `staff_profiles` | HR record per employee | `user_id` (unique), `role`, `hourly_rate_cents`, `tied_to_base`, `hours_worked_in_period`, `total_lifetime_hours`, `metrics` |
+| `role_configs` | `_id` is the role | `base_hourly_rate_cents`, `min_hourly_rate_cents` |
+| `settings` | One document, `_id: "hotel"` | refund percentages, `dirty_after_days`, check-in/out windows, day open/close |
+| `payroll_history` | Simulated payouts | `user_id`, `hours_worked`, `hourly_rate_cents`, `amount_cents`, `status` |
+
+Each element of `reservations.virtual_rooms` is one booked room: `index`, `room_type_id`, `price_cents` (the booked
+price, kept even after an upgrade), `state`, `unit_id` (physical room after check-in) and one date list per fate of a
+reserved day: `virtual_reserved` (still to be used), `converted` (consumed by the stay), `expired` (passed before
+check-in), `refunded` and `forfeited` (eviction).
+
+Seed additions: `staff_profiles` for U-04 and U-05, `role_configs` (booking 120 MXN/h, cleaning 90 MXN/h; minimums 80 and
+60) and `settings` with the defaults from BR-29, BR-34 and BR-36.
+
 ---
 
 ## 3. Indexes
@@ -141,6 +162,10 @@ The 60 physical rooms. No M3 test case uses them yet, but the overbooking capaci
 | `room_types` | `upgrade_rank_unique` `{upgrade_rank: 1}` | Unique, partial | Upgrade order without ties |
 | `room_units` | `type_occupancy_cleanliness` | Normal | Assignable rooms of a type; counting N |
 | `payment_cards` | `user_id` `{user_id: 1}` | Normal | Cards of a user |
+| `reservations` | `user_created`, `status_check_in`, `stay_dates` | Normal | History, front desk lists, availability |
+| `payments` | `reservation_id` | Normal | Ledger of a reservation |
+| `staff_profiles` | `user_id_unique`, `role` | Unique, normal | Payroll, staff lists |
+| `payroll_history` | `user_created` | Normal | Payouts of an employee |
 
 MongoDB removes expired documents about once a minute, so **the API must always compare `expires_at` with the current time** and never rely on the document being gone (TC-005 step 7, TC-008).
 
