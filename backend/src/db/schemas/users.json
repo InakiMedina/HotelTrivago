@@ -55,6 +55,41 @@
           }
         }
       },
+      "staff": {
+        "bsonType": ["object", "null"],
+        "description": "Optional HR data of booking_staff and cleaning_staff (BR-18 to BR-22). Time in minutes, money in cents.",
+        "required": [
+          "hourly_rate_cents", "tied_to_base", "hired_at", "terminated_at",
+          "minutes_in_period", "lifetime_minutes", "metrics"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "hourly_rate_cents": { "bsonType": ["int", "long"], "minimum": 1 },
+          "tied_to_base": {
+            "bsonType": "bool",
+            "description": "true while the rate follows the role base salary; a base increase updates it (BR-20A)."
+          },
+          "hired_at": { "bsonType": "date" },
+          "terminated_at": { "bsonType": ["date", "null"] },
+          "minutes_in_period": { "bsonType": ["int", "long"], "minimum": 0 },
+          "lifetime_minutes": { "bsonType": ["int", "long"], "minimum": 0 },
+          "metrics": {
+            "bsonType": "object",
+            "required": [
+              "checkins_completed", "checkouts_completed", "room_assignments_made",
+              "collisions_resolved", "rooms_cleaned"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "checkins_completed": { "bsonType": ["int", "long"], "minimum": 0 },
+              "checkouts_completed": { "bsonType": ["int", "long"], "minimum": 0 },
+              "room_assignments_made": { "bsonType": ["int", "long"], "minimum": 0 },
+              "collisions_resolved": { "bsonType": ["int", "long"], "minimum": 0 },
+              "rooms_cleaned": { "bsonType": ["int", "long"], "minimum": 0 }
+            }
+          }
+        }
+      },
       "created_at": { "bsonType": "date" },
       "updated_at": { "bsonType": "date" }
     }

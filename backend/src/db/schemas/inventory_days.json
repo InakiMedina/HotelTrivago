@@ -1,0 +1,16 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "title": "inventory_days",
+    "description": "Rooms of a type reserved on one night, for the overbooking limit floor(N x 1.1) (BR-10). Unique per room type and date; changed only with reserve_inventory / release_inventory.",
+    "required": ["_id", "room_type_id", "date", "reserved", "updated_at"],
+    "additionalProperties": false,
+    "properties": {
+      "_id": { "bsonType": "objectId" },
+      "room_type_id": { "bsonType": "string", "pattern": "^R-[0-9]{3}$" },
+      "date": { "bsonType": "date", "description": "UTC midnight of the night." },
+      "reserved": { "bsonType": ["int", "long"], "minimum": 0 },
+      "updated_at": { "bsonType": "date" }
+    }
+  }
+}

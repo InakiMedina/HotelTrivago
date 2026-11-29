@@ -1,10 +1,10 @@
-# Database Schema — Phase 1
+# Database Schema
 
 **Owner**: Angel Isaac Barbarin Cuevas (DB Lead)
-**Scope**: authentication and room catalog (FR-1 to FR-7, FR-14) — everything the M3 test cases (TC-001 to TC-023) need.
+**Scope**: phase 1 covers authentication and the room catalog (FR-1 to FR-7, FR-14), everything the M3 test cases (TC-001 to TC-023) need. Phase 2 adds reservations, simulated payments, application settings, staff and payroll ([`business-rules.md`](../architecture/business-rules.md), [`rooms-and-pricing.md`](../domain/rooms-and-pricing.md), [`staff-and-payroll.md`](../domain/staff-and-payroll.md), [`state-machines.md`](../domain/state-machines.md)).
 **Code**: [`backend/src/db/`](../../backend/src/db/)
 
-Phase 1 has 6 collections. Reservations, client payments, staff HR data and payroll (phase 2) are not included yet: they depend on open questions about the architecture docs.
+13 collections: `users`, `password_reset_tokens`, `sessions`, `payment_cards`, `room_types` and `room_units` (phase 1); `reservations`, `inventory_days`, `payments`, `settings`, `role_configs`, `work_logs` and `payroll_history` (phase 2).
 
 ---
 
@@ -17,6 +17,9 @@ Phase 1 has 6 collections. Reservations, client payments, staff HR data and payr
 | Other `_id` | ObjectId; the API sends it as a 24-character string | `users`, `sessions` |
 | Money | Integer MXN cents, taxes included; the API shows pesos | 1,500 MXN → `150000` |
 | Instants | BSON Date in UTC (the client is `tz_aware`) | `created_at`, `expires_at` |
+| Calendar dates | UTC midnight of the hotel date; `settings.timezone` decides what the hotel date is | `check_in` 2026-12-01 → `2026-12-01T00:00:00Z` |
+| Rates | Integer basis points | 70% → `7000`, 120% → `12000` |
+| Durations | Integer minutes; the API shows hours | 8 h → `480` |
 | Closed lists | Lowercase codes; the frontend shows the label | `wifi` → "Wi-Fi", `suite` → "Suite" |
 | Text | Stored as typed; the frontend escapes it on display | TC-022 c, d |
 | Deletion | Logical for room types (`active: false`) | TC-018 step 5 |
@@ -39,6 +42,7 @@ One collection for clients, staff and admins: everyone logs in the same way and 
 | `first_name` | string or null, optional | 1–60 characters, not blank; the header shows `first_name` + `last_name` | TC-005 step 1, PR #7 review |
 | `last_name` | string or null, optional | 1–80 characters, not blank; every surname in one field | PR #7 review |
 | `phone` | object or null, optional | `{country_code, number}`, both required inside: `country_code` is `+` and 1–3 digits (`+52`), `number` 4–14 digits without the code. Not unique | PR #7 review |
+| `staff` | object or null, optional | HR data of `booking_staff` and `cleaning_staff`; see [Staff and payroll](#staff-and-payroll) | BR-18 to BR-22 |
 | `created_at`, `updated_at` | date | — | — |
 
 ### `password_reset_tokens`
@@ -87,7 +91,7 @@ Optional saved cards (the card form of the booking page). The same collection se
 | `exp_year` | int | 2000–2100 (four digits) | "Caducidad" |
 | `created_at`, `updated_at` | date | — | — |
 
-The expiry is two integers rather than a date because it is a month, not an instant. The booking page's two consent checkboxes (rewards program, payment and cancellation terms) are not stored here: accepting terms belongs to each reservation (phase 2).
+The expiry is two integers rather than a date because it is a month, not an instant. The booking page's two consent checkboxes (rewards program, payment and cancellation terms) are not stored here: accepting the terms is `reservations.terms_accepted_at`, and the rewards program is not part of this hotel.
 
 ### `room_types`
 
@@ -123,8 +127,144 @@ The 60 physical rooms. No M3 test case uses them yet, but the overbooking capaci
 | `cleanliness` | enum | `clean`, `dirty`, `cleaning`; an `occupied` room is never `clean` | BR-33 |
 | `out_of_order` | bool | Not counted in N, never assigned | — |
 | `clean_since` | date or null | When it last became clean (for BR-34) | BR-34 |
-| `current_booking_id` | ObjectId or null | Phase 2 | BR-11 |
+| `current_reservation_id` | ObjectId or null → `reservations` | Reservation staying in the room | BR-11 |
 | `updated_at` | date | — | — |
+
+There is no separate `cleaned` state (ST-4): when cleaning finishes on a vacant room it becomes `clean`, and `clean_since` records when, which is what "returned to the assignable pool" means. A room is assignable when it is `vacant`, `clean` and not `out_of_order` (BR-38).
+
+### `reservations`
+
+A client reservation of one or more room types: the "virtual room" of the docs (BR-09, BR-25 to BR-32). Clients never pick a physical room; Booking Staff assign one at check-in.
+
+| Field | Type | Rule | Source |
+| --- | --- | --- | --- |
+| `_id` | ObjectId | — | — |
+| `user_id` | ObjectId → `users` | The client | — |
+| `payment_card_id` | ObjectId → `payment_cards` | Required: the card is registered when booking | BR-15 |
+| `items` | array, 1–5 | `{room_type_id, rooms 1–5, price_cents}`; the nightly price is frozen at booking time, so an upgrade keeps it (price protection) | BR-04, BR-09, 3.2 |
+| `guests` | int | 1–10 | BR-04 |
+| `check_in`, `check_out` | date | Hotel calendar dates; `check_out` after `check_in` | BR-02, BR-03 |
+| `nights` | int | 1–30 | BR-03 |
+| `total_cents` | int | Sum of the virtual days | 4.2 |
+| `status` | enum | `reserved`, `checked_in`, `checked_out`, `early_departure`, `evicted`, `cancelled` | ST-3 |
+| `late_arrival` | bool | The client checked in after `check_in` | ST-3 `Checked_In_Late` |
+| `virtual_days` | array, 1–150 | One entry per night and per room: `{date, room_type_id, price_cents, status, room_unit_id?}` | BR-25 |
+| `assignments` | array | `{room_unit_id, room_type_id, from, to, upgraded}`: check-in, room switches and collision upgrades | BR-26, BR-10 |
+| `terms_accepted_at` | date | When the client accepted the payment and cancellation terms (the checkbox of the booking page) | PR #7 review |
+| `checked_in_at`, `checked_out_at`, `cancelled_at` | date or null | Required by the status that uses them | ST-3 |
+| `created_at`, `updated_at` | date | — | — |
+
+**Virtual days are never removed.** The docs describe a `virtual_reserved` array that shrinks as days are consumed, and also ask to keep the history. Here every day stays and changes `status`:
+
+| Day status | Meaning | Rule |
+| --- | --- | --- |
+| `reserved` | Paid, not used yet: the "active" entries of `virtual_reserved` | BR-25 |
+| `converted` | Consumed: the client slept in `room_unit_id`. The check-in day is converted at check-in and is not refundable | BR-26 |
+| `expired` | The date passed before check-in | BR-28 |
+| `refunded` | Given back: cancellation or early departure (see `payments`) | BR-16, BR-17, BR-27 |
+| `rebooked` | An expired day moved to a new date; the new date is a new `reserved` entry | BR-28, BR-32 |
+
+The docs' virtual-room states come from the days: `active` = all `reserved`, `partially_converted` = some `converted` and some `reserved`, `converted` = none left `reserved`. The reservation `status` follows ST-3.
+
+The backend checks what spans several documents or the request: check-in on or after today (BR-02), at most 5 rooms in total and `rooms ≤ guests` (BR-04), guest capacity with `max_guests`, and the overbooking limit (`inventory_days`).
+
+### `inventory_days`
+
+How many rooms of a type are reserved on one night, for the overbooking limit ⌊N × 1.1⌋, where N is the number of rooms of that type not out of order (BR-10).
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `_id` | ObjectId | — |
+| `room_type_id` | string → `room_types` | — |
+| `date` | date | The night (UTC midnight) |
+| `reserved` | int | ≥ 0 |
+| `updated_at` | date | — |
+
+Only `reserve_inventory()` and `release_inventory()` from `src.db.booking` change it. The counter is unique per type and night and is raised with one conditional update, so two clients booking the last room at the same time cannot both get it. The MongoDB in Compose is a single server **without multi-document transactions**: when one night of a stay is full, `reserve_inventory()` gives back the nights it already took and returns `False`. A search hides a type on a night where `reserved` has reached the limit.
+
+### `payments`
+
+Simulated card movements of a reservation; no real gateway is charged (BR-19 note).
+
+| Field | Type | Rule | Source |
+| --- | --- | --- | --- |
+| `_id` | ObjectId | — | — |
+| `reservation_id`, `user_id` | ObjectId | — | — |
+| `payment_card_id` | ObjectId or null | The card charged or refunded | BR-15 |
+| `kind` | enum | `authorization`, `capture`, `void`, `refund`, `rebooking_charge`, `extra_night` | BR-15 to BR-17, BR-28, 3.6 |
+| `amount_cents` | int | ≥ 0 | — |
+| `status` | enum | `scheduled` (needs `scheduled_for`), `succeeded` or `failed` (need `processed_at`), `cancelled` | — |
+| `scheduled_for` | date or null | The deferred capture runs at `check_in - 1 day` | BR-15 |
+| `processed_at` | date or null | — | — |
+| `rate_bp` | int or null | Rate applied to a refund or rebooking charge (snapshot of `settings`) | BR-29 |
+| `days` | array of dates | Nights the refund or charge covers | BR-17 |
+| `created_at`, `updated_at` | date | — | — |
+
+A booking creates an `authorization` and a `scheduled` `capture`. Cancelling before the deadline cancels the capture and adds a `void` (BR-16). Any refund is a `refund` entry with its rate and days.
+
+### `settings`
+
+One document, `_id: "app"`, with the application values the docs call configurable. If rate management is not implemented (BR-29), the seed values are the defaults.
+
+| Field | Type | Default | Source |
+| --- | --- | --- | --- |
+| `unused_day_refund_rate_bp` | int, 0–10000 | `7000` (70%) | BR-17, BR-29 |
+| `expired_day_refund_rate_bp` | int, 0–10000 | `5000` (50%) | BR-17, BR-29 |
+| `expired_day_rebooking_rate_bp` | int, 0–100000 | `12000` (120%, a charge multiplier) | BR-28, BR-32 |
+| `dirty_after_days` | int, 1–365 | `10` | BR-34 |
+| `check_in_window` | `{start, end}` as `HH:MM` | `15:00`–`22:00` | 3.6 |
+| `check_out_window` | `{start, end}` as `HH:MM` | `07:00`–`13:00` | 3.6 |
+| `timezone` | IANA name | `America/Mexico_City` | BR-02 |
+| `updated_at` | date | — | — |
+| `updated_by` | ObjectId or null | Admin who changed it | — |
+
+### `role_configs`
+
+Salary of each staff role; `_id` is the role (`booking_staff`, `cleaning_staff`, `admin`).
+
+| Field | Type | Rule | Source |
+| --- | --- | --- | --- |
+| `base_hourly_rate_cents` | int | > 0; copied to every new hire | BR-19 |
+| `min_hourly_rate_cents` | int | > 0 and ≤ the base | BR-20B |
+| `payroll_type` | enum | `automated`, `exempt` | staff-and-payroll 1 |
+| `updated_at` | date | — | — |
+
+### Staff and payroll
+
+`users.staff` (only `booking_staff` and `cleaning_staff`; the admin is exempt from automated payroll):
+
+| Field | Type | Rule | Source |
+| --- | --- | --- | --- |
+| `hourly_rate_cents` | int | > 0; the backend keeps it ≥ the role floor | BR-19, BR-20B |
+| `tied_to_base` | bool | `true` while it follows the role base: a base **increase** updates these employees, a decrease changes nobody. A manual change sets it to `false` | BR-20, BR-20A |
+| `hired_at` | date | — | BR-18 |
+| `terminated_at` | date or null | Set with `users.status: terminated`, which blocks the login | BR-18 |
+| `minutes_in_period` | int | Back to 0 after each payout | BR-22 |
+| `lifetime_minutes` | int | Never reset | staff-and-payroll 4 |
+| `metrics` | object | `checkins_completed`, `checkouts_completed`, `room_assignments_made`, `collisions_resolved`, `rooms_cleaned`; raised with `$inc` by the matching endpoints | BR-21 |
+
+`work_logs`, one document per shift:
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `user_id` | ObjectId → `users` | — |
+| `started_at` | date | — |
+| `ended_at`, `minutes` | date and int, or both null | Null while the shift is open; `ended_at` after `started_at`. A user has at most one open shift |
+| `payroll_id` | ObjectId or null → `payroll_history` | The payout that paid it |
+| `created_at` | date | — |
+
+`payroll_history`, one document per payout (BR-22):
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `user_id` | ObjectId → `users` | — |
+| `period_start`, `period_end` | date | End after start; one payout per user and period start |
+| `minutes`, `hourly_rate_cents` | int | Snapshots at payout time |
+| `gross_cents` | int | `hourly_rate_cents × minutes / 60`, rounded by the backend |
+| `status` | enum | `paid` (payroll is simulated) |
+| `paid_at` | date | — |
+| `payment_card_id` | ObjectId or null | The employee's card, when there is one (PR #7 review) |
+| `created_at` | date | — |
 
 ---
 
@@ -143,6 +283,14 @@ The 60 physical rooms. No M3 test case uses them yet, but the overbooking capaci
 | `room_types` | `upgrade_rank_unique` `{upgrade_rank: 1}` | Unique, partial | Upgrade order without ties |
 | `room_units` | `type_occupancy_cleanliness` | Normal | Assignable rooms of a type; counting N |
 | `payment_cards` | `user_id` `{user_id: 1}` | Normal | Cards of a user |
+| `reservations` | `user_check_in` `{user_id: 1, check_in: 1}` | Normal | "My account" reservation history |
+| `reservations` | `status_check_in` `{status: 1, check_in: 1}` | Normal | Today's arrivals and in-house guests for Booking Staff |
+| `inventory_days` | `room_type_date_unique` `{room_type_id: 1, date: 1}` | Unique | Overbooking counter (BR-10) |
+| `payments` | `reservation_id` `{reservation_id: 1}` | Normal | Movements of a reservation |
+| `payments` | `status_scheduled_for` `{status: 1, scheduled_for: 1}` | Normal | Running the deferred captures (BR-15) |
+| `work_logs` | `user_started_at` `{user_id: 1, started_at: 1}` | Normal | Hours of an employee (BR-21) |
+| `work_logs` | `open_shift_unique` `{user_id: 1}` | Unique, partial (`ended_at` null) | One open shift per user |
+| `payroll_history` | `user_period_unique` `{user_id: 1, period_start: 1}` | Unique | Never paying a period twice |
 
 MongoDB removes expired documents about once a minute, so **the API must always compare `expires_at` with the current time** and never rely on the document being gone (TC-005 step 7, TC-008).
 
@@ -157,6 +305,7 @@ MongoDB checks the shape of every insert and update (`$jsonSchema`, `validationL
 | Types, required fields, enums, patterns | MongoDB | A role outside the list is rejected |
 | Simple ranges | MongoDB | `price_cents` > 0 |
 | Combinations in one document | MongoDB (`anyOf`) | Occupied and clean is rejected (BR-33) |
+| Comparing two fields of a document | MongoDB (`$expr` next to `$jsonSchema`) | `check_out > check_in`, floor ≤ base salary, a shift ends after it starts |
 | Uniqueness | MongoDB (unique indexes) | Duplicate email |
 | Rules about dates or other documents | Backend | BR-02, BR-03, BR-04 |
 | Password policy | Backend, before hashing | BR-01 |
@@ -183,6 +332,13 @@ The seed matches [`tests/data/test-data.md`](../../tests/data/test-data.md), plu
 Names and phones are fictitious. U-04 and U-05 also get one fictitious card each in `payment_cards` (`visa` ending `0004`, 12/2030; `mastercard` ending `0005`, 06/2031), with `_id` `000000000000000000000101` and `…0102`.
 
 It also loads R-001 to R-005 (R-002 with 3 photos, the others with 1) and the 60 physical rooms, all vacant and clean: 101–110 Single, 201–220 Standard Double, 301–310 Deluxe Double, 401–410 Junior Suite, 501–510 Master Suite. The data files are in [`backend/src/db/seed_data/`](../../backend/src/db/seed_data/).
+
+Phase 2 seed:
+
+- `settings`: the defaults in the table above.
+- `role_configs`: base salaries of 120, 90 and 200 MXN per hour (staff-and-payroll section 1). **The minimum floors (100, 75 and 170 MXN per hour) are placeholders**: the docs do not give them yet.
+- U-04 and U-05 get `staff` with their role's base salary (BR-19), `tied_to_base: true` and zero counters. The admin has no `staff`.
+- No reservations, payments, shifts or payouts: reservations depend on today's date. Tests build them with `src.db.booking.build_reservation()`.
 
 Commands, run from `backend/`:
 
@@ -256,6 +412,30 @@ reset = db.password_reset_tokens.find_one(
 )
 ```
 
+Booking (phase 2), with the helpers in `src.db.booking`:
+
+```python
+from src.db.booking import (
+    Item, build_reservation, overbooking_limit, physical_rooms,
+    release_inventory, reserve_inventory, stay_nights,
+)
+
+nights = stay_nights(check_in, check_out)
+limit = overbooking_limit(physical_rooms(db, room_type["_id"]))
+if not reserve_inventory(db, room_type["_id"], nights, rooms, limit, now=now):
+    ...  # 409: no rooms left for those dates (BR-10)
+reservation = build_reservation(
+    user_id=user["_id"], payment_card_id=card["_id"],
+    items=[Item(room_type["_id"], rooms, room_type["price_cents"])],
+    guests=guests, check_in=check_in, check_out=check_out, now=now,
+)
+try:
+    db.reservations.insert_one(reservation)
+except Exception:
+    release_inventory(db, room_type["_id"], nights, rooms, now=now)  # no transactions
+    raise
+```
+
 - `email`, `password`, `raw_token` must be checked to be strings before they reach a query (TC-022 a).
 - `hash_password()` raises `ValueError` for passwords over 72 bytes, the bcrypt limit.
 
@@ -275,7 +455,7 @@ Tests marked `mongo` need a real MongoDB (validators and TTL indexes do not exis
 docker run -d --name mongo-test -p 27017:27017 mongo:7
 ```
 
-The seed tests also check the seed against the QA data files (`tests/data/price-filter.csv`, the TC-015 filters and the TC-016 sort orders).
+The seed tests also check the seed against the QA data files (`tests/data/price-filter.csv`, the TC-015 filters, the TC-016 sort orders and the rooms table with `max_guests`). `test_booking.py` checks the overbooking counter with the `booking.feature` example (R-001: the 22nd reservation is accepted, the 23rd rejected) and, on a real server, 40 simultaneous bookings for 22 places.
 
 ---
 
@@ -286,5 +466,7 @@ The seed tests also check the seed against the QA data files (`tests/data/price-
 | DevOps | `make seed` (`docker compose exec backend python -m src.db.seed`); a CI job that runs `pytest tests/db --cov=src/db` with a MongoDB service so the `mongo` tests and the 80% coverage rule are checked; publishing MongoDB's port if the README's `localhost:27017` is meant for local tools |
 | Backend | PyMongo (synchronous, fits Flask) instead of Motor; sessions as JWT `jti` + the `sessions` collection; where uploaded room photos are stored (only the URL goes in MongoDB) |
 | Backend | Use `check_connection()` in `/health` or the error handler for TC-021, if wanted |
+| Backend | Use `reserve_inventory()` / `release_inventory()` for every booking, cancellation and refund so `inventory_days` stays right; there are no transactions in Compose |
+| PM | Minimum salary floor per role (BR-20B): the seed has placeholders (100, 75, 170 MXN/h); hotel timezone (`America/Mexico_City` assumed) |
 
 Already settled: the Compose service is `mongodb` with a named volume (DevOps), U-04/U-05 and `max_guests` are in `tests/data/test-data.md` and TC-009 uses 1 guest (QA), and the frontend has the code labels and the 7 seed photos (Frontend).

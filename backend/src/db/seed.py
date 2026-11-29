@@ -10,7 +10,10 @@ unless ``--force`` is given, so nobody wipes the demo database by accident.
 
 The seed matches ``tests/data/test-data.md``: users U-01 to U-03 (plus the
 staff users U-04 and U-05), rooms R-001 to R-005, the 60 physical rooms and
-one fictitious card (last 4 digits only) for each staff user.
+one fictitious card (last 4 digits only) for each staff user, the application
+settings and the salary of each staff role. U-04 and U-05 start at their
+role's base salary (BR-19). Reservations depend on today's date, so tests
+build them with ``src.db.booking``.
 ``SEED_ADMIN_PASSWORD`` replaces the admin password, for deployed demos.
 """
 
@@ -40,15 +43,35 @@ class UnsafeDatabaseError(RuntimeError):
     """Raised when a reset targets a database that is not for dev or tests."""
 
 
-def _read(name: str) -> list[dict]:
+def _read(name: str):  # a list of documents, or one document (settings)
     return json.loads((SEED_DIR / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def build_staff(rate_cents: int, now: datetime) -> dict:
+    """HR data of a new hire: the role base salary and empty counters."""
+    return {
+        "hourly_rate_cents": rate_cents,
+        "tied_to_base": True,
+        "hired_at": now,
+        "terminated_at": None,
+        "minutes_in_period": 0,
+        "lifetime_minutes": 0,
+        "metrics": {
+            "checkins_completed": 0,
+            "checkouts_completed": 0,
+            "room_assignments_made": 0,
+            "collisions_resolved": 0,
+            "rooms_cleaned": 0,
+        },
+    }
 
 
 def build_users(
     now: datetime, *, rounds: int | None = None, admin_password: str | None = None
 ) -> list[dict]:
-    """Seed users with hashed passwords."""
+    """Seed users with hashed passwords; staff users get the base salary."""
     admin_password = admin_password or os.environ.get("SEED_ADMIN_PASSWORD")
+    base_rates = {role["_id"]: role["base_hourly_rate_cents"] for role in _read("role_configs")}
     users = []
     for entry in _read("users"):
         password = entry["password"]
@@ -66,7 +89,19 @@ def build_users(
                 "updated_at": now,
             }
         )
+        if entry.get("staff"):
+            users[-1]["staff"] = build_staff(base_rates[entry["role"]], now)
     return users
+
+
+def build_settings(now: datetime) -> list[dict]:
+    """The settings document with the default rates, windows and timezone."""
+    return [{**_read("settings"), "updated_at": now, "updated_by": None}]
+
+
+def build_role_configs(now: datetime) -> list[dict]:
+    """Base salary and minimum floor of each staff role."""
+    return [{**entry, "updated_at": now} for entry in _read("role_configs")]
 
 
 def build_payment_cards(now: datetime) -> list[dict]:
@@ -124,6 +159,8 @@ def seed_documents(
         "room_types": build_room_types(now),
         "room_units": build_room_units(now),
         "payment_cards": build_payment_cards(now),
+        "settings": build_settings(now),
+        "role_configs": build_role_configs(now),
     }
 
 
