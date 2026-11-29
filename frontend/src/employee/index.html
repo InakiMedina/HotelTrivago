@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HotelTrivago — Employee Portal</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header" data-testid="employee-header">
+      <div class="container header-inner">
+        <a href="#dashboard" class="brand" data-testid="employee-brand">
+          HotelTrivago Staff
+        </a>
+
+        <nav
+          class="nav-links"
+          aria-label="Employee navigation"
+          data-testid="employee-nav"
+        >
+          <a href="#room-management" data-testid="nav-room-management"
+            >Room Management</a
+          >
+          <a href="#check-in" data-testid="nav-check-in">Check-in</a>
+          <a href="#housekeeping" data-testid="nav-housekeeping"
+            >Housekeeping</a
+          >
+          <a href="#staff" data-testid="nav-staff">Staff &amp; Payroll</a>
+          <a href="/client/" class="muted-link" data-testid="nav-client-portal">
+            Client Portal
+          </a>
+        </nav>
+
+        <div class="header-actions">
+          <span class="status-pill" data-testid="backend-status"
+            >API: checking...</span
+          >
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            data-testid="toggle-preview-mode"
+            title="Use local seed data when backend endpoints are not ready yet"
+          >
+            Mode: Live API
+          </button>
+          <span
+            class="role-badge"
+            data-testid="employee-user-badge"
+            hidden
+          ></span>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            data-testid="employee-logout-btn"
+            hidden
+          >
+            Log Out
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main
+      class="container main-content"
+      id="app-root"
+      data-testid="employee-app"
+    ></main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <small>HotelTrivago Operations — Employee &amp; Admin Portal</small>
+      </div>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
