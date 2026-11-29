@@ -1,0 +1,57 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "title": "payments",
+    "description": "Simulated payment ledger (BR-15 to BR-17). No real gateway; only the card id and amounts are stored.",
+    "required": [
+      "_id",
+      "reservation_id",
+      "user_id",
+      "type",
+      "amount_cents",
+      "created_at"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "_id": {
+        "bsonType": "objectId"
+      },
+      "reservation_id": {
+        "bsonType": "objectId"
+      },
+      "user_id": {
+        "bsonType": "objectId"
+      },
+      "card_id": {
+        "bsonType": [
+          "objectId",
+          "null"
+        ]
+      },
+      "type": {
+        "enum": [
+          "authorization",
+          "capture",
+          "void",
+          "refund",
+          "extra_charge",
+          "rebooking_fee"
+        ]
+      },
+      "amount_cents": {
+        "bsonType": [
+          "int",
+          "long"
+        ],
+        "minimum": 0
+      },
+      "reason": {
+        "bsonType": "string",
+        "maxLength": 200
+      },
+      "created_at": {
+        "bsonType": "date"
+      }
+    }
+  }
+}

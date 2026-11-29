@@ -220,7 +220,7 @@ def test_indexes_are_created(seeded_mock_db):
 
 def test_load_seed_twice_inserts_nothing_new(seeded_mock_db):
     inserted = load_seed(seeded_mock_db, validators=False, rounds=FAST_ROUNDS)
-    assert inserted == {"users": 0, "room_types": 0, "room_units": 0, "payment_cards": 0}
+    assert set(inserted.values()) == {0}
     assert seeded_mock_db.users.count_documents({}) == 5
 
 
@@ -240,7 +240,9 @@ def test_reset_restores_the_seed(seeded_mock_db):
     seeded_mock_db.room_types.update_one({"_id": "R-001"}, {"$set": {"price_cents": 1}})
     seeded_mock_db.create_collection("leftover")
     inserted = reset_database(seeded_mock_db, validators=False, rounds=FAST_ROUNDS)
-    assert inserted == {"users": 5, "room_types": 5, "room_units": 60, "payment_cards": 2}
+    assert inserted["users"] == 5
+    assert inserted["room_units"] == 60
+    assert inserted["settings"] == 1
     assert seeded_mock_db.room_types.find_one({"_id": "R-001"})["price_cents"] == 100000
     assert "leftover" not in seeded_mock_db.list_collection_names()
 

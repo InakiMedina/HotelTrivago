@@ -1,0 +1,58 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "title": "payroll_history",
+    "description": "Simulated payroll payouts (BR-22).",
+    "required": [
+      "_id",
+      "user_id",
+      "role",
+      "hours_worked",
+      "hourly_rate_cents",
+      "amount_cents",
+      "status",
+      "created_at"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "_id": {
+        "bsonType": "objectId"
+      },
+      "user_id": {
+        "bsonType": "objectId"
+      },
+      "role": {
+        "enum": [
+          "booking_staff",
+          "cleaning_staff"
+        ]
+      },
+      "hours_worked": {
+        "bsonType": "number",
+        "minimum": 0
+      },
+      "hourly_rate_cents": {
+        "bsonType": [
+          "int",
+          "long"
+        ],
+        "minimum": 1
+      },
+      "amount_cents": {
+        "bsonType": [
+          "int",
+          "long"
+        ],
+        "minimum": 0
+      },
+      "status": {
+        "enum": [
+          "paid"
+        ]
+      },
+      "created_at": {
+        "bsonType": "date"
+      }
+    }
+  }
+}

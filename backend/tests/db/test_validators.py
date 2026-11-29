@@ -273,10 +273,13 @@ def test_setup_adds_validators_to_existing_collections(mongo_db):
 def test_reset_on_a_real_server(seeded_mongo_db):
     seeded_mongo_db.users.delete_many({})
     inserted = reset_database(seeded_mongo_db, rounds=FAST_ROUNDS)
-    assert inserted == {"users": 5, "room_types": 5, "room_units": 60, "payment_cards": 2}
-    assert load_seed(seeded_mongo_db, rounds=FAST_ROUNDS) == {
-        "users": 0,
-        "room_types": 0,
-        "room_units": 0,
-        "payment_cards": 0,
+    assert inserted == {
+        "users": 5,
+        "room_types": 5,
+        "room_units": 60,
+        "payment_cards": 2,
+        "staff_profiles": 2,
+        "role_configs": 2,
+        "settings": 1,
     }
+    assert set(load_seed(seeded_mongo_db, rounds=FAST_ROUNDS).values()) == {0}

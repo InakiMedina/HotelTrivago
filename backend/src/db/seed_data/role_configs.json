@@ -1,0 +1,12 @@
+[
+  {
+    "_id": "booking_staff",
+    "base_hourly_rate_cents": 12000,
+    "min_hourly_rate_cents": 8000
+  },
+  {
+    "_id": "cleaning_staff",
+    "base_hourly_rate_cents": 9000,
+    "min_hourly_rate_cents": 6000
+  }
+]

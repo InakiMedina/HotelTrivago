@@ -1,0 +1,88 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "title": "settings",
+    "description": "One document (_id 'hotel') with the admin-configurable policies (BR-29, BR-34, BR-36).",
+    "required": [
+      "_id",
+      "non_expired_refund_pct",
+      "expired_refund_pct",
+      "early_departure_refund_pct",
+      "dirty_after_days",
+      "check_in_start",
+      "check_in_end",
+      "check_out_start",
+      "check_out_end",
+      "day_open",
+      "day_close",
+      "updated_at"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "_id": {
+        "enum": [
+          "hotel"
+        ]
+      },
+      "non_expired_refund_pct": {
+        "bsonType": [
+          "int",
+          "long"
+        ],
+        "minimum": 0,
+        "maximum": 100
+      },
+      "expired_refund_pct": {
+        "bsonType": [
+          "int",
+          "long"
+        ],
+        "minimum": 0,
+        "maximum": 100
+      },
+      "early_departure_refund_pct": {
+        "bsonType": [
+          "int",
+          "long"
+        ],
+        "minimum": 0,
+        "maximum": 100
+      },
+      "dirty_after_days": {
+        "bsonType": [
+          "int",
+          "long"
+        ],
+        "minimum": 1,
+        "maximum": 365
+      },
+      "check_in_start": {
+        "bsonType": "string",
+        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      },
+      "check_in_end": {
+        "bsonType": "string",
+        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      },
+      "check_out_start": {
+        "bsonType": "string",
+        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      },
+      "check_out_end": {
+        "bsonType": "string",
+        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      },
+      "day_open": {
+        "bsonType": "string",
+        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      },
+      "day_close": {
+        "bsonType": "string",
+        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      },
+      "updated_at": {
+        "bsonType": "date"
+      }
+    }
+  }
+}

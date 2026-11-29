@@ -1,0 +1,39 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "title": "role_configs",
+    "description": "Base and minimum hourly rate per staff role (BR-19, BR-20, BR-20B).",
+    "required": [
+      "_id",
+      "base_hourly_rate_cents",
+      "min_hourly_rate_cents",
+      "updated_at"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "_id": {
+        "enum": [
+          "booking_staff",
+          "cleaning_staff"
+        ]
+      },
+      "base_hourly_rate_cents": {
+        "bsonType": [
+          "int",
+          "long"
+        ],
+        "minimum": 1
+      },
+      "min_hourly_rate_cents": {
+        "bsonType": [
+          "int",
+          "long"
+        ],
+        "minimum": 1
+      },
+      "updated_at": {
+        "bsonType": "date"
+      }
+    }
+  }
+}

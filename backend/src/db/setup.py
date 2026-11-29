@@ -24,6 +24,12 @@ COLLECTIONS: tuple[str, ...] = (
     "room_types",
     "room_units",
     "payment_cards",
+    "reservations",
+    "payments",
+    "staff_profiles",
+    "role_configs",
+    "settings",
+    "payroll_history",
 )
 
 # A reset token stays one day after it expires so QA can inspect it; the API
@@ -66,6 +72,21 @@ INDEXES: dict[str, list[IndexModel]] = {
     ],
     "payment_cards": [
         IndexModel([("user_id", ASCENDING)], name="user_id"),
+    ],
+    "reservations": [
+        IndexModel([("user_id", ASCENDING), ("created_at", ASCENDING)], name="user_created"),
+        IndexModel([("status", ASCENDING), ("check_in", ASCENDING)], name="status_check_in"),
+        IndexModel([("check_in", ASCENDING), ("check_out", ASCENDING)], name="stay_dates"),
+    ],
+    "payments": [
+        IndexModel([("reservation_id", ASCENDING)], name="reservation_id"),
+    ],
+    "staff_profiles": [
+        IndexModel([("user_id", ASCENDING)], name="user_id_unique", unique=True),
+        IndexModel([("role", ASCENDING)], name="role"),
+    ],
+    "payroll_history": [
+        IndexModel([("user_id", ASCENDING), ("created_at", ASCENDING)], name="user_created"),
     ],
 }
 

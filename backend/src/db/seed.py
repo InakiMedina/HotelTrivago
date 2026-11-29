@@ -83,6 +83,42 @@ def build_payment_cards(now: datetime) -> list[dict]:
     ]
 
 
+def build_staff_profiles(now: datetime) -> list[dict]:
+    """Seed HR records for the staff users U-04 and U-05."""
+    metrics = {
+        "checkins_completed": 0,
+        "checkouts_completed": 0,
+        "room_assignments_made": 0,
+        "collisions_resolved": 0,
+        "rooms_cleaned": 0,
+        "active_cleaning_tasks": 0,
+    }
+    return [
+        {
+            **entry,
+            "_id": ObjectId(entry["_id"]),
+            "user_id": ObjectId(entry["user_id"]),
+            "tied_to_base": True,
+            "hours_worked_in_period": 0,
+            "total_lifetime_hours": 0,
+            "metrics": dict(metrics),
+            "created_at": now,
+            "updated_at": now,
+        }
+        for entry in _read("staff_profiles")
+    ]
+
+
+def build_role_configs(now: datetime) -> list[dict]:
+    """Seed base and minimum hourly rates per staff role."""
+    return [{**entry, "updated_at": now} for entry in _read("role_configs")]
+
+
+def build_settings(now: datetime) -> list[dict]:
+    """Seed the hotel policies (refund percentages, windows, thresholds)."""
+    return [{**entry, "updated_at": now} for entry in _read("settings")]
+
+
 def build_room_types(now: datetime) -> list[dict]:
     """Seed room categories R-001 to R-005."""
     return [
@@ -124,6 +160,9 @@ def seed_documents(
         "room_types": build_room_types(now),
         "room_units": build_room_units(now),
         "payment_cards": build_payment_cards(now),
+        "staff_profiles": build_staff_profiles(now),
+        "role_configs": build_role_configs(now),
+        "settings": build_settings(now),
     }
 
 

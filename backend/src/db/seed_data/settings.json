@@ -1,0 +1,15 @@
+[
+  {
+    "_id": "hotel",
+    "non_expired_refund_pct": 70,
+    "expired_refund_pct": 50,
+    "early_departure_refund_pct": 50,
+    "dirty_after_days": 10,
+    "check_in_start": "15:00",
+    "check_in_end": "22:00",
+    "check_out_start": "07:00",
+    "check_out_end": "13:00",
+    "day_open": "07:00",
+    "day_close": "22:00"
+  }
+]
