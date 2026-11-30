@@ -308,6 +308,7 @@ MongoDB checks the shape of every insert and update (`$jsonSchema`, `validationL
 | Comparing two fields of a document | MongoDB (`$expr` next to `$jsonSchema`) | `check_out > check_in`, floor ≤ base salary, a shift ends after it starts |
 | Uniqueness | MongoDB (unique indexes) | Duplicate email |
 | Rules about dates or other documents | Backend | BR-02, BR-03, BR-04 |
+| Reservation guest capacity | Backend | `max_guests × rooms ≥ guests` (sum category capacities for multi-category bookings) |
 | Password policy | Backend, before hashing | BR-01 |
 | User-facing error messages | Backend | `invalid_email_format`, "Name is required" |
 | NoSQL injection | Backend: reject an object where text is expected | TC-022 a, b |
