@@ -108,7 +108,7 @@ The expiry is two integers rather than a date because it is a month, not an inst
 
 With string ids, the TC-017 ids `000000000000000000000000` and `abc` simply do not exist, so the API can answer 404 without errors.
 
-`max_guests` is required because search and booking check guest capacity (BR-04): for one category `max_guests × rooms ≥ guests`; for several categories the sum of `max_guests × rooms` must reach `guests`. That check spans the request and several documents, so it belongs in the backend.
+For every reservation, the backend must validate guest capacity. For one room category, `max_guests × rooms ≥ guests`. For multiple categories, sum `max_guests × rooms` for each category and require the sum to be at least `guests`. This is a cross-document reservation rule and belongs in backend validation.
 
 ### `room_units`
 
@@ -159,6 +159,7 @@ MongoDB checks the shape of every insert and update (`$jsonSchema`, `validationL
 | Combinations in one document | MongoDB (`anyOf`) | Occupied and clean is rejected (BR-33) |
 | Uniqueness | MongoDB (unique indexes) | Duplicate email |
 | Rules about dates or other documents | Backend | BR-02, BR-03, BR-04 |
+| Reservation guest capacity | Backend | `max_guests × rooms ≥ guests` (sum category capacities for multi-category bookings) |
 | Password policy | Backend, before hashing | BR-01 |
 | User-facing error messages | Backend | `invalid_email_format`, "Name is required" |
 | NoSQL injection | Backend: reject an object where text is expected | TC-022 a, b |
@@ -285,6 +286,7 @@ The seed tests also check the seed against the QA data files (`tests/data/price-
 | --- | --- |
 | DevOps | `make seed` (`docker compose exec backend python -m src.db.seed`); a CI job that runs `pytest tests/db --cov=src/db` with a MongoDB service so the `mongo` tests and the 80% coverage rule are checked; publishing MongoDB's port if the README's `localhost:27017` is meant for local tools |
 | Backend | PyMongo (synchronous, fits Flask) instead of Motor; sessions as JWT `jti` + the `sessions` collection; where uploaded room photos are stored (only the URL goes in MongoDB) |
+| Backend | Whether to implement admin editing/persistence for the refund and rebooking application rates; if omitted, use the app defaults defined in `domain/rooms-and-pricing.md` |
 | Backend | Use `check_connection()` in `/health` or the error handler for TC-021, if wanted |
 
 Already settled: the Compose service is `mongodb` with a named volume (DevOps), U-04/U-05 and `max_guests` are in `tests/data/test-data.md` and TC-009 uses 1 guest (QA), and the frontend has the code labels and the 7 seed photos (Frontend).
