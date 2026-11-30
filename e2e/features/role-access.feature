@@ -1,9 +1,9 @@
-@wip
+@mocked
 Feature: Access by role in the employee portal
 
   @TC-019 @BR-18
   Scenario Outline: Each role only opens its own sections
-    Given I am logged in as "<user>"
+    Given I am logged in to the employee portal as "<user>"
     When I open the "<section>" section of the employee portal
     Then access is <result>
 

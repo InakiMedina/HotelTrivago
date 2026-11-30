@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "bddgen && playwright test",
+    "test:mocked": "bddgen && playwright test --grep @mocked",
     "report": "playwright show-report"
   },
   "devDependencies": {

@@ -1,4 +1,4 @@
-@wip
+@mocked
 Feature: Room detail
 
   @TC-017

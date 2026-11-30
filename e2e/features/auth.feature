@@ -1,4 +1,4 @@
-@wip
+@mocked
 Feature: Client authentication
 
   @TC-001
@@ -32,7 +32,13 @@ Feature: Client authentication
     Given I am logged in as "U-01"
     When I log out
     Then I am on the login page
-    And my old session token is rejected
+
+  # Needs the real backend: the server must reject the old token.
+  @TC-005 @wip
+  Scenario: The old session token is rejected after logout
+    Given I am logged in as "U-01"
+    When I log out
+    Then my old session token is rejected
 
   @TC-006
   Scenario Outline: Login with invalid credentials
@@ -45,7 +51,8 @@ Feature: Client authentication
       | client1@example.com    | WrongPass1  |
       | nobody@example.com     | Client1Pass |
 
-  @TC-007 @TC-008 @BR-06
+  # Needs the real backend: single-use links are checked by the server.
+  @TC-007 @TC-008 @BR-06 @wip
   Scenario: A reset link works only once
     Given "U-02" requested a password reset link
     When I set the new password "NewPass2024" with that link
