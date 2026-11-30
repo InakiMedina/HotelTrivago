@@ -6,6 +6,7 @@ import pytest
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError, WriteError
 
+from src.db.client import check_connection
 from src.db.fields import hash_password, hash_token
 from src.db.seed import load_seed, reset_database
 from src.db.setup import COLLECTIONS, INDEXES, load_schema, setup_database
@@ -64,6 +65,7 @@ def room_type(**changes):
         "name": "QA Test Room",
         "room_type": "double",
         "price_cents": 120000,
+        "max_guests": 2,
         "amenities": [],
         "photos": [{"url": "/media/rooms/qa-test-room.jpg"}],
         "active": True,
@@ -173,6 +175,8 @@ INVALID = {
     "malformed id": ("room_types", room_type(_id="abc")),
     "photo without url": ("room_types", room_type(photos=[{"alt": "no url"}])),
     "too many guests": ("room_types", room_type(max_guests=11)),
+    "zero guests": ("room_types", room_type(max_guests=0)),
+    "missing max_guests (BR-04)": ("room_types", without(room_type(), "max_guests")),
     "occupied and clean (BR-33)": ("room_units", room_unit(occupancy="occupied")),
     "unknown cleanliness": ("room_units", room_unit(cleanliness="cleaned")),
     "room number as int": ("room_units", room_unit(_id=999)),
@@ -249,6 +253,10 @@ def test_upgrade_rank_is_unique_only_when_set(seeded_mongo_db):
         seeded_mongo_db.room_types.insert_one(room_type(upgrade_rank=1))
     seeded_mongo_db.room_types.insert_one(room_type(_id="R-006"))
     seeded_mongo_db.room_types.insert_one(room_type(_id="R-007", upgrade_rank=None))
+
+
+def test_check_connection_on_a_real_server(mongo_client):
+    assert check_connection(mongo_client) is True
 
 
 def test_indexes(seeded_mongo_db):

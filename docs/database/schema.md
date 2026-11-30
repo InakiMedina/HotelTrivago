@@ -192,14 +192,33 @@ python -m src.db.seed            # creates collections, validators, indexes and 
 python -m src.db.seed --reset    # drops the database and loads the seed again
 ```
 
-- `--reset` only runs on a database whose name ends in `_dev` or `_test`; any other name needs `--force`.
+With Docker Compose (from the repository root, with the stack running):
+
+```bash
+docker compose exec backend python -m src.db.seed
+```
+
+- `--reset` only runs on a database whose name ends in `_dev` or `_test`; any other name needs `--force`. The Compose defaults (`hoteltrivago`, and `hoteltrivago_ci` in CI) are therefore protected: inside Compose use the plain seed, or set `MONGO_DB=hoteltrivago_dev` in `.env` for a database you can reset.
 - Without `--reset`, existing documents are never changed, so a password changed in a test (TC-007) survives.
 - Tests can call `load_seed(db)` or `reset_database(db)` from `src.db.seed` directly.
 
 ### Environment variables
 
+`docker-compose.yml` passes the connection as separate variables; `get_db()` builds the address from them. `MONGO_URI`, when set, replaces all of them (handy outside Docker).
+
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `MONGO_URI` | — | Full address; wins over the variables below |
+| `MONGO_HOST` | `localhost` | Server host (`mongodb` inside Docker Compose) |
+| `MONGO_PORT` | `27017` | Server port |
+| `MONGO_USERNAME`, `MONGO_PASSWORD` | — | Login; Compose uses the root user from `.env` (`MONGO_ROOT_USERNAME`, `MONGO_ROOT_PASSWORD`) |
+| `MONGO_AUTH_SOURCE` | `admin` | Database that holds the user |
+| `MONGO_DB_NAME` or `MONGO_DB` | `hoteltrivago_dev` | Database name; Compose sets `MONGO_DB` (default `hoteltrivago`) |
+| `MONGO_TIMEOUT_MS` | `5000` | Fail fast when MongoDB is down (TC-021) |
+| `BCRYPT_ROUNDS` | `12` | bcrypt cost; use `4` in tests so they stay fast |
+| `SEED_ADMIN_PASSWORD` | — | Replaces `AdminPass123` in deployed demos |
+
+--- | --- | --- |
 | `MONGO_URI` | `mongodb://localhost:27017` | Server address (`mongodb://mongo:27017` inside Docker Compose) |
 | `MONGO_DB_NAME` | `hoteltrivago_dev` | Database name |
 | `MONGO_TIMEOUT_MS` | `5000` | Fail fast when MongoDB is down (TC-021) |
@@ -213,9 +232,19 @@ python -m src.db.seed --reset    # drops the database and loads the seed again
 ```python
 from datetime import datetime, timezone
 
-from src.db import get_db, hash_password, hash_token, normalize_email, verify_password
+from src.db import (
+    check_connection,
+    get_db,
+    hash_password,
+    hash_token,
+    normalize_email,
+    verify_password,
+)
 
 db = get_db()
+
+# Health check / TC-021: False (never an exception) when MongoDB is down or the login fails.
+database_up = check_connection()
 
 # Login (TC-005, TC-006): look up by the normalized email, compare with bcrypt.
 user = db.users.find_one({"email": normalize_email(email), "status": "active"})
@@ -255,8 +284,9 @@ The seed tests also check the seed against the QA data files (`tests/data/price-
 
 | With | Topic |
 | --- | --- |
-| DevOps | `mongo` service in `docker-compose.yml` (TC-021 uses that name), a named volume, `MONGO_URI` and `MONGO_DB_NAME` in `.env.example`, `make seed` / `make db-reset`, and a MongoDB service in CI for the `mongo` tests |
+| DevOps | `make seed` (`docker compose exec backend python -m src.db.seed`); a CI job that runs `pytest tests/db --cov=src/db` with a MongoDB service so the `mongo` tests and the 80% coverage rule are checked; publishing MongoDB's port if the README's `localhost:27017` is meant for local tools |
 | Backend | PyMongo (synchronous, fits Flask) instead of Motor; sessions as JWT `jti` + the `sessions` collection; where uploaded room photos are stored (only the URL goes in MongoDB) |
-| QA | Add U-04 and U-05 to `tests/data/test-data.md`; reconcile TC-009, which expects R-005 (max 1 guest) for 2 guests in 1 room, with the reservation capacity rule |
 | Backend | Whether to implement admin editing/persistence for the refund and rebooking application rates; if omitted, use the app defaults defined in `domain/rooms-and-pricing.md` |
-| Frontend | Labels for the codes (`wifi`, `balcony`, `minibar`, `single`, `double`, `suite`) and the 7 seed photos under `/images/rooms/` |
+| Backend | Use `check_connection()` in `/health` or the error handler for TC-021, if wanted |
+
+Already settled: the Compose service is `mongodb` with a named volume (DevOps), U-04/U-05 and `max_guests` are in `tests/data/test-data.md` and TC-009 uses 1 guest (QA), and the frontend has the code labels and the 7 seed photos (Frontend).

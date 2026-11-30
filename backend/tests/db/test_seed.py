@@ -23,11 +23,11 @@ QA_DATA = Path(__file__).resolve().parents[3] / "tests" / "data"
 
 # tests/data/test-data.md, section 3 (prices in MXN)
 EXPECTED_ROOMS = {
-    "R-001": ("Standard Double", "double", {"wifi"}, 1000),
-    "R-002": ("Deluxe Double", "double", {"wifi", "balcony"}, 1500),
-    "R-003": ("Junior Suite", "suite", {"wifi", "minibar"}, 2000),
-    "R-004": ("Master Suite", "suite", {"wifi", "balcony", "minibar"}, 2500),
-    "R-005": ("Single", "single", {"wifi"}, 450),
+    "R-001": ("Standard Double", "double", {"wifi"}, 1000, 2),
+    "R-002": ("Deluxe Double", "double", {"wifi", "balcony"}, 1500, 4),
+    "R-003": ("Junior Suite", "suite", {"wifi", "minibar"}, 2000, 4),
+    "R-004": ("Master Suite", "suite", {"wifi", "balcony", "minibar"}, 2500, 4),
+    "R-005": ("Single", "single", {"wifi"}, 450, 1),
 }
 
 # tests/data/test-data.md, section 2, plus the two staff users
@@ -126,13 +126,37 @@ def test_admin_password_can_be_overridden(mock_db, monkeypatch):
 def test_room_types_match_test_data(seeded_mock_db):
     rooms = {room["_id"]: room for room in seeded_mock_db.room_types.find()}
     assert set(rooms) == set(EXPECTED_ROOMS)
-    for room_id, (name, room_type, amenities, price_mxn) in EXPECTED_ROOMS.items():
+    for room_id, (name, room_type, amenities, price_mxn, max_guests) in EXPECTED_ROOMS.items():
         room = rooms[room_id]
+        assert room["max_guests"] == max_guests
         assert room["name"] == name
         assert room["room_type"] == room_type
         assert set(room["amenities"]) == amenities
         assert room["price_cents"] == price_mxn * 100
         assert room["active"] is True
+
+
+def _qa_room_table():
+    """Rows of the rooms table in tests/data/test-data.md, by room id."""
+    path = QA_DATA / "test-data.md"
+    if not path.exists():
+        return {}
+    rows = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if cells and cells[0].startswith("R-0") and len(cells) >= 6:
+            rows[cells[0]] = cells
+    return rows
+
+
+def test_max_guests_match_the_qa_table(seeded_mock_db):
+    # BR-04 capacity: test-data.md has a "Max guests" column since PR #9.
+    table = _qa_room_table()
+    if not table:
+        pytest.skip("tests/data/test-data.md not found")
+    for room in seeded_mock_db.room_types.find():
+        assert room["max_guests"] == int(table[room["_id"]][5])
+        assert room["price_cents"] == int(table[room["_id"]][4]) * 100
 
 
 def test_photos(seeded_mock_db):
