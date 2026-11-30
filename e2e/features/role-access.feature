@@ -1,4 +1,3 @@
-@mocked
 Feature: Access by role in the employee portal
 
   @TC-019 @BR-18

@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { defineBddConfig } from 'playwright-bdd';
 
-// Scenarios tagged @wip wait for the real API and are not generated.
+// Scenarios tagged @wip are not automated yet and are not generated.
 const testDir = defineBddConfig({
   features: 'features/**/*.feature',
   steps: 'steps/**/*.js',

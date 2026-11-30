@@ -1,12 +1,11 @@
-@mocked
 Feature: Client authentication
 
   @TC-001
   Scenario: Register with valid data
     Given I am on the client registration page
-    When I register with "newuser@example.com" and "ValidPass123"
+    When I register with a new email and "ValidPass123"
     Then my account is created
-    And I can log in with "newuser@example.com" and "ValidPass123"
+    And I can log in with that email and "ValidPass123"
 
   @TC-002 @TC-003
   Scenario Outline: Registration is rejected
@@ -32,13 +31,7 @@ Feature: Client authentication
     Given I am logged in as "U-01"
     When I log out
     Then I am on the login page
-
-  # Needs the real backend: the server must reject the old token.
-  @TC-005 @wip
-  Scenario: The old session token is rejected after logout
-    Given I am logged in as "U-01"
-    When I log out
-    Then my old session token is rejected
+    And my old session token is rejected
 
   @TC-006
   Scenario Outline: Login with invalid credentials
@@ -51,7 +44,7 @@ Feature: Client authentication
       | client1@example.com    | WrongPass1  |
       | nobody@example.com     | Client1Pass |
 
-  # Needs the real backend: single-use links are checked by the server.
+  # Needs a mail catcher (SMTP_HOST) to read the reset link from the email.
   @TC-007 @TC-008 @BR-06 @wip
   Scenario: A reset link works only once
     Given "U-02" requested a password reset link

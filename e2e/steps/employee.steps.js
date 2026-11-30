@@ -1,9 +1,8 @@
 import { expect } from '@playwright/test';
-import { SEED_USERS } from '../mocks/api.js';
-import { Given, When, Then } from './fixtures.js';
+import { Given, When, Then, seedUser } from './fixtures.js';
 
 Given('I am logged in to the employee portal as {string}', async ({ employee }, testId) => {
-  const { email, password } = SEED_USERS.find((u) => u.test_id === testId);
+  const { email, password } = seedUser(testId);
   await employee.login(email, password);
   await expect(employee.byTestId('employee-login-view')).toBeHidden();
 });
