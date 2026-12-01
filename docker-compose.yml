@@ -87,5 +87,28 @@ services:
       retries: 5
       start_period: 15s
 
+  # Only runs on demand: docker compose run --rm --build e2e
+  e2e:
+    build:
+      context: ./e2e
+      dockerfile: Dockerfile
+
+    profiles: ["e2e"]
+
+    # Shares the frontend network, so the app is on localhost:5173.
+    network_mode: service:frontend
+
+    environment:
+      BASE_URL: http://localhost:5173
+      API_URL: http://backend:5000
+
+    volumes:
+      - ./backend/src/db/seed_data:/backend/src/db/seed_data:ro
+      - ./e2e/playwright-report:/e2e/playwright-report
+
+    depends_on:
+      frontend:
+        condition: service_healthy
+
 volumes:
   mongodb_data:
