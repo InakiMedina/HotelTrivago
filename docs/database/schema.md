@@ -4,7 +4,7 @@
 **Scope**: authentication and room catalog (FR-1 to FR-7, FR-14) — everything the M3 test cases (TC-001 to TC-023) need.
 **Code**: [`backend/src/db/`](../../backend/src/db/)
 
-Phase 1 has 6 collections. Phase 2 (section 2.1) adds 6 more for reservations, payments, staff HR data, payroll and hotel policies.
+Phase 1 has 6 collections. Phase 2 ([section 2.1](#21-phase-2-collections)) adds 6 more for reservations, payments, staff HR data, payroll and hotel policies.
 
 ---
 
@@ -126,10 +126,91 @@ The 60 physical rooms. No M3 test case uses them yet, but the overbooking capaci
 
 ### 2.1 Phase 2 collections
 
-Validators in [`backend/src/db/schemas/`](../../backend/src/db/schemas/); behaviour in [`docs/backend/README.md`](../backend/README.md).
+Reservations, simulated payments, staff HR data, payroll and hotel policies. The validators are in [`backend/src/db/schemas/`](../../backend/src/db/schemas/); the business behaviour and the decisions where the domain docs leave room are in [`docs/backend/README.md`](../backend/README.md).
 
-| Collection | Purpose | Key fields |
+Two conventions differ from phase 1 on purpose:
+
+- **Calendar dates are `YYYY-MM-DD` strings** (`check_in`, `check_out`, `capture_on` and the day lists). They are hotel calendar days, not instants, so they carry no time zone; `HOTEL_TIMEZONE` decides what today is. Instants (`created_at`, `checked_in_at`...) stay BSON dates in UTC. ISO strings sort and compare like dates, which the `$expr` rule below relies on.
+- **Rates are whole percentages** (`70` = 70%) and **hours are numbers** (`7.5`).
+
+#### `reservations`
+
+| Field | Type | Rule | Source |
+| --- | --- | --- | --- |
+| `_id`, `user_id` | ObjectId | — | — |
+| `status` | enum | `reserved`, `checked_in`, `checked_out`, `early_departure`, `evicted`, `cancelled` | ST-3 |
+| `check_in`, `check_out` | `YYYY-MM-DD` | `check_out` after `check_in` (`$expr`) | BR-02, BR-03 |
+| `nights` | int | 1–30, extensions included | BR-03 |
+| `guests` | int | 1–10 | BR-04 |
+| `rooms_count` | int | 1–5 | BR-04 |
+| `virtual_rooms` | array, 1–5 | One element per booked room (below) | BR-25 |
+| `total_cents`, `paid_cents`, `refunded_cents` | int | ≥ 0 | 4.2 |
+| `payment_status` | enum | `authorized`, `captured`, `voided` | BR-15, BR-16 |
+| `card_id` | ObjectId → `payment_cards` | Required | BR-15 |
+| `capture_on` | `YYYY-MM-DD` | `check_in - 1 day` | BR-15 |
+| `cancelled_at` | date or null | — | — |
+| `created_at`, `updated_at` | date | — | — |
+
+Each `virtual_rooms` element: `index`, `room_type_id`, `price_cents` (the booked price, kept after an upgrade), `state` (same values as `status`), `unit_id` (physical room after check-in, else null), `checked_in_at`, `checked_out_at`, and one list of days per fate of a reserved day:
+
+| List | Meaning | Rule |
 | --- | --- | --- |
+| `virtual_reserved` | Paid, not used yet (the docs' `virtual_reserved` array) | BR-25 |
+| `converted` | Consumed by the stay; the check-in day is not refundable | BR-26 |
+| `expired` | Passed before check-in | BR-28 |
+| `refunded` | Given back (cancellation, early departure) | BR-16, BR-17, BR-27 |
+| `forfeited` | Lost on eviction, no refund | backend decision |
+
+#### `payments`
+
+Simulated ledger; no real gateway is charged.
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `_id`, `reservation_id`, `user_id` | ObjectId | — |
+| `card_id` | ObjectId or null | — |
+| `type` | enum | `authorization`, `capture`, `void`, `refund`, `extra_charge`, `rebooking_fee` |
+| `amount_cents` | int | ≥ 0 |
+| `reason` | string, optional | Up to 200 characters |
+| `created_at` | date | — |
+
+#### `staff_profiles`
+
+HR record of each `booking_staff` and `cleaning_staff` user (the admin has none).
+
+| Field | Type | Rule | Source |
+| --- | --- | --- | --- |
+| `_id` | ObjectId | — | — |
+| `user_id` | ObjectId → `users` | Unique | — |
+| `role` | enum | `booking_staff`, `cleaning_staff` | — |
+| `hourly_rate_cents` | int | > 0; the backend keeps it ≥ the role floor | BR-19, BR-20B |
+| `tied_to_base` | bool | A base increase updates these employees | BR-20A |
+| `hours_worked_in_period`, `total_lifetime_hours` | number | ≥ 0 | BR-21, BR-22 |
+| `metrics` | object | `checkins_completed`, `checkouts_completed`, `room_assignments_made`, `collisions_resolved`, `rooms_cleaned`, `active_cleaning_tasks` (ints ≥ 0) | BR-21 |
+| `created_at`, `updated_at` | date | — | — |
+
+#### `role_configs`
+
+`_id` is the role (`booking_staff`, `cleaning_staff`): `base_hourly_rate_cents` and `min_hourly_rate_cents` (ints > 0, minimum ≤ base, checked with `$expr`), `updated_at`.
+
+#### `settings`
+
+One document, `_id: "hotel"`: `non_expired_refund_pct`, `expired_refund_pct`, `early_departure_refund_pct` (0–100), `dirty_after_days` (1–365), and `check_in_start`, `check_in_end`, `check_out_start`, `check_out_end`, `day_open`, `day_close` as `HH:MM`; `updated_at`.
+
+#### `payroll_history`
+
+Simulated payouts: `user_id`, `role`, `hours_worked` (number ≥ 0), `hourly_rate_cents` (snapshot), `amount_cents` (≥ 0), `status` (`paid`), `created_at`.
+
+#### Phase 2 seed
+
+`staff_profiles` for U-04 and U-05 at their role's base rate (BR-19); `role_configs` with base salaries of 120 and 90 MXN/h and minimums of 80 and 60 MXN/h (the minimums are not in the domain docs yet); `settings` with the defaults. No reservations, payments or payouts.
+
+#### Known gaps (backend)
+
+- **Overbooking race**: two clients booking the last room of a type at the same moment can both succeed, because the capacity check counts reservations without a lock (see the backend guide). A unique per-night counter updated with one conditional `$inc` would close it.
+- **Rates after #11**: `business-rules.md` now refunds early-departure days at `unused_day_refund_rate` (70%), and the seed and the backend defaults still use 50%. There is no setting for `expired_day_rebooking_rate` (the 120% is a constant).
+
+--- | --- | --- |
 | `reservations` | A booking of virtual rooms (BR-25) | `user_id`, `status`, `check_in`/`check_out` (`YYYY-MM-DD`), `virtual_rooms[]`, `total_cents`, `paid_cents`, `refunded_cents`, `payment_status` (`authorized`, `captured`, `voided`), `card_id`, `capture_on` |
 | `payments` | Simulated ledger | `reservation_id`, `type` (`authorization`, `capture`, `void`, `refund`, `extra_charge`, `rebooking_fee`), `amount_cents`, `reason` |
 | `staff_profiles` | HR record per employee | `user_id` (unique), `role`, `hourly_rate_cents`, `tied_to_base`, `hours_worked_in_period`, `total_lifetime_hours`, `metrics` |

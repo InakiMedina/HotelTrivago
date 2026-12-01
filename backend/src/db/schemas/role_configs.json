@@ -35,5 +35,6 @@
         "bsonType": "date"
       }
     }
-  }
+  },
+  "$expr": { "$lte": ["$min_hourly_rate_cents", "$base_hourly_rate_cents"] }
 }

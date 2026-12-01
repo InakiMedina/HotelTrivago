@@ -54,7 +54,8 @@
           "long"
         ],
         "minimum": 1,
-        "maximum": 60
+        "maximum": 30,
+        "description": "BR-03: 1 to 30 nights, extensions included."
       },
       "guests": {
         "bsonType": [
@@ -223,5 +224,6 @@
         "bsonType": "date"
       }
     }
-  }
+  },
+  "$expr": { "$gt": ["$check_out", "$check_in"] }
 }
