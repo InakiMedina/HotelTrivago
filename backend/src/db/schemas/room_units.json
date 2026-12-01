@@ -20,6 +20,7 @@
         "bsonType": ["objectId", "null"],
         "description": "Reservation staying in the room (BR-11)."
       },
+      "current_booking_id": { "bsonType": ["objectId", "null"] },
       "updated_at": { "bsonType": "date" }
     },
     "anyOf": [

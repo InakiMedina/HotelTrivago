@@ -55,9 +55,9 @@ def test_collections_and_counts(seeded_mock_db):
     assert seeded_mock_db.password_reset_tokens.count_documents({}) == 0
     assert seeded_mock_db.sessions.count_documents({}) == 0
     assert seeded_mock_db.payment_cards.count_documents({}) == 2
-    assert seeded_mock_db.settings.count_documents({}) == 1
+    assert seeded_mock_db.settings.count_documents({}) == 2
     assert seeded_mock_db.role_configs.count_documents({}) == 3
-    for collection in ("reservations", "inventory_days", "payments", "work_logs", "payroll_history"):
+    for collection in ("reservations", "payments", "work_logs", "payroll_history"):
         assert seeded_mock_db[collection].count_documents({}) == 0
 
 
@@ -157,6 +157,7 @@ def test_default_settings(seeded_mock_db):
     assert settings["check_out_window"] == {"start": "07:00", "end": "13:00"}
     assert settings["timezone"] == "America/Mexico_City"
     assert settings["updated_by"] is None
+    assert seeded_mock_db.settings.find_one({"_id": "hotel"})["non_expired_refund_pct"] == 70
 
 
 def test_load_seed_keeps_changed_settings(seeded_mock_db):
@@ -302,8 +303,7 @@ def test_indexes_are_created(seeded_mock_db):
 
 def test_load_seed_twice_inserts_nothing_new(seeded_mock_db):
     inserted = load_seed(seeded_mock_db, validators=False, rounds=FAST_ROUNDS)
-    assert inserted == {"users": 0, "room_types": 0, "room_units": 0, "payment_cards": 0,
-        "settings": 0, "role_configs": 0}
+    assert set(inserted.values()) == {0}
     assert seeded_mock_db.users.count_documents({}) == 5
 
 
@@ -323,8 +323,14 @@ def test_reset_restores_the_seed(seeded_mock_db):
     seeded_mock_db.room_types.update_one({"_id": "R-001"}, {"$set": {"price_cents": 1}})
     seeded_mock_db.create_collection("leftover")
     inserted = reset_database(seeded_mock_db, validators=False, rounds=FAST_ROUNDS)
-    assert inserted == {"users": 5, "room_types": 5, "room_units": 60, "payment_cards": 2,
-        "settings": 1, "role_configs": 3}
+    assert inserted == {
+        "users": 5,
+        "room_types": 5,
+        "room_units": 60,
+        "payment_cards": 2,
+        "settings": 2,
+        "role_configs": 3,
+    }
     assert seeded_mock_db.room_types.find_one({"_id": "R-001"})["price_cents"] == 100000
     assert "leftover" not in seeded_mock_db.list_collection_names()
 

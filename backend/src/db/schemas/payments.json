@@ -2,48 +2,200 @@
   "$jsonSchema": {
     "bsonType": "object",
     "title": "payments",
-    "description": "Simulated card movements of a reservation (BR-15 to BR-17, BR-28). No real gateway is charged.",
-    "required": ["_id", "reservation_id", "user_id", "payment_card_id", "kind", "amount_cents", "status", "created_at", "updated_at"],
-    "additionalProperties": false,
-    "properties": {
-      "_id": { "bsonType": "objectId" },
-      "reservation_id": { "bsonType": "objectId" },
-      "user_id": { "bsonType": "objectId" },
-      "payment_card_id": { "bsonType": ["objectId", "null"] },
-      "kind": {
-        "enum": ["authorization", "capture", "void", "refund", "rebooking_charge", "extra_night"]
-      },
-      "amount_cents": { "bsonType": ["int", "long"], "minimum": 0 },
-      "status": { "enum": ["scheduled", "succeeded", "failed", "cancelled"] },
-      "scheduled_for": {
-        "bsonType": ["date", "null"],
-        "description": "When a scheduled movement runs; the capture is check_in - 1 day (BR-15)."
-      },
-      "processed_at": { "bsonType": ["date", "null"] },
-      "rate_bp": {
-        "bsonType": ["int", "long", "null"],
-        "minimum": 0,
-        "maximum": 100000,
-        "description": "Rate applied, in basis points (7000 = 70%), for refunds and rebooking charges."
-      },
-      "days": {
-        "bsonType": "array",
-        "description": "Nights the refund or charge covers.",
-        "items": { "bsonType": "date" }
-      },
-      "created_at": { "bsonType": "date" },
-      "updated_at": { "bsonType": "date" }
-    },
-    "anyOf": [
+    "description": "Accepts the backend and beta document formats during migration.",
+    "oneOf": [
       {
-        "properties": { "status": { "enum": ["scheduled"] }, "scheduled_for": { "bsonType": "date" } },
-        "required": ["scheduled_for"]
+        "bsonType": "object",
+        "title": "payments",
+        "description": "Simulated payment ledger (BR-15 to BR-17). No real gateway; only the card id and amounts are stored.",
+        "required": [
+          "_id",
+          "reservation_id",
+          "user_id",
+          "type",
+          "amount_cents",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "_id": {
+            "bsonType": "objectId"
+          },
+          "reservation_id": {
+            "bsonType": "objectId"
+          },
+          "user_id": {
+            "bsonType": "objectId"
+          },
+          "card_id": {
+            "bsonType": [
+              "objectId",
+              "null"
+            ]
+          },
+          "type": {
+            "enum": [
+              "authorization",
+              "capture",
+              "void",
+              "refund",
+              "extra_charge",
+              "rebooking_fee"
+            ]
+          },
+          "amount_cents": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 0
+          },
+          "reason": {
+            "bsonType": "string",
+            "maxLength": 200
+          },
+          "created_at": {
+            "bsonType": "date"
+          }
+        }
       },
       {
-        "properties": { "status": { "enum": ["succeeded", "failed"] }, "processed_at": { "bsonType": "date" } },
-        "required": ["processed_at"]
-      },
-      { "properties": { "status": { "enum": ["cancelled"] } } }
+        "bsonType": "object",
+        "title": "payments",
+        "description": "Simulated card movements of a reservation (BR-15 to BR-17, BR-28). No real gateway is charged.",
+        "required": [
+          "_id",
+          "reservation_id",
+          "user_id",
+          "card_id",
+          "kind",
+          "amount_cents",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "_id": {
+            "bsonType": "objectId"
+          },
+          "reservation_id": {
+            "bsonType": "objectId"
+          },
+          "user_id": {
+            "bsonType": "objectId"
+          },
+          "kind": {
+            "enum": [
+              "authorization",
+              "capture",
+              "void",
+              "refund",
+              "rebooking_charge",
+              "extra_night"
+            ]
+          },
+          "amount_cents": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 0
+          },
+          "status": {
+            "enum": [
+              "scheduled",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "scheduled_for": {
+            "bsonType": [
+              "date",
+              "null"
+            ],
+            "description": "When a scheduled movement runs; the capture is check_in - 1 day (BR-15)."
+          },
+          "processed_at": {
+            "bsonType": [
+              "date",
+              "null"
+            ]
+          },
+          "rate_bp": {
+            "bsonType": [
+              "int",
+              "long",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100000,
+            "description": "Rate applied, in basis points (7000 = 70%), for refunds and rebooking charges."
+          },
+          "days": {
+            "bsonType": "array",
+            "description": "Nights the refund or charge covers.",
+            "items": {
+              "bsonType": "date"
+            }
+          },
+          "created_at": {
+            "bsonType": "date"
+          },
+          "updated_at": {
+            "bsonType": "date"
+          },
+          "card_id": {
+            "bsonType": [
+              "objectId",
+              "null"
+            ]
+          }
+        },
+        "anyOf": [
+          {
+            "properties": {
+              "status": {
+                "enum": [
+                  "scheduled"
+                ]
+              },
+              "scheduled_for": {
+                "bsonType": "date"
+              }
+            },
+            "required": [
+              "scheduled_for"
+            ]
+          },
+          {
+            "properties": {
+              "status": {
+                "enum": [
+                  "succeeded",
+                  "failed"
+                ]
+              },
+              "processed_at": {
+                "bsonType": "date"
+              }
+            },
+            "required": [
+              "processed_at"
+            ]
+          },
+          {
+            "properties": {
+              "status": {
+                "enum": [
+                  "cancelled"
+                ]
+              }
+            }
+          }
+        ]
+      }
     ]
   }
 }

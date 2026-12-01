@@ -25,10 +25,9 @@ COLLECTIONS: tuple[str, ...] = (
     "room_units",
     "payment_cards",
     "reservations",
-    "inventory_days",
     "payments",
-    "settings",
     "role_configs",
+    "settings",
     "work_logs",
     "payroll_history",
 )
@@ -75,17 +74,10 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("user_id", ASCENDING)], name="user_id"),
     ],
     "reservations": [
-        IndexModel([("user_id", ASCENDING), ("check_in", ASCENDING)], name="user_check_in"),
+        IndexModel([("user_id", ASCENDING), ("created_at", ASCENDING)], name="user_created"),
         IndexModel([("status", ASCENDING), ("check_in", ASCENDING)], name="status_check_in"),
-    ],
-    "inventory_days": [
-        # One counter per room type and night: reserve_inventory relies on it to
-        # never go over the overbooking limit, even with simultaneous bookings.
-        IndexModel(
-            [("room_type_id", ASCENDING), ("date", ASCENDING)],
-            name="room_type_date_unique",
-            unique=True,
-        ),
+        IndexModel([("check_in", ASCENDING), ("check_out", ASCENDING)], name="stay_dates"),
+        IndexModel([("user_id", ASCENDING), ("check_in", ASCENDING)], name="user_check_in"),
     ],
     "payments": [
         IndexModel([("reservation_id", ASCENDING)], name="reservation_id"),
@@ -103,10 +95,13 @@ INDEXES: dict[str, list[IndexModel]] = {
         ),
     ],
     "payroll_history": [
+        IndexModel([("user_id", ASCENDING), ("created_at", ASCENDING)], name="user_created"),
+        # Legacy payouts have no period_start; scope period uniqueness to beta records.
         IndexModel(
             [("user_id", ASCENDING), ("period_start", ASCENDING)],
             name="user_period_unique",
             unique=True,
+            partialFilterExpression={"period_start": {"$type": "date"}},
         ),
     ],
 }
