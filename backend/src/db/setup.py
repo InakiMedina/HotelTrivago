@@ -24,6 +24,13 @@ COLLECTIONS: tuple[str, ...] = (
     "room_types",
     "room_units",
     "payment_cards",
+    "reservations",
+    "inventory_days",
+    "payments",
+    "settings",
+    "role_configs",
+    "work_logs",
+    "payroll_history",
 )
 
 # A reset token stays one day after it expires so QA can inspect it; the API
@@ -66,6 +73,41 @@ INDEXES: dict[str, list[IndexModel]] = {
     ],
     "payment_cards": [
         IndexModel([("user_id", ASCENDING)], name="user_id"),
+    ],
+    "reservations": [
+        IndexModel([("user_id", ASCENDING), ("check_in", ASCENDING)], name="user_check_in"),
+        IndexModel([("status", ASCENDING), ("check_in", ASCENDING)], name="status_check_in"),
+    ],
+    "inventory_days": [
+        # One counter per room type and night: reserve_inventory relies on it to
+        # never go over the overbooking limit, even with simultaneous bookings.
+        IndexModel(
+            [("room_type_id", ASCENDING), ("date", ASCENDING)],
+            name="room_type_date_unique",
+            unique=True,
+        ),
+    ],
+    "payments": [
+        IndexModel([("reservation_id", ASCENDING)], name="reservation_id"),
+        IndexModel(
+            [("status", ASCENDING), ("scheduled_for", ASCENDING)], name="status_scheduled_for"
+        ),
+    ],
+    "work_logs": [
+        IndexModel([("user_id", ASCENDING), ("started_at", ASCENDING)], name="user_started_at"),
+        IndexModel(
+            [("user_id", ASCENDING)],
+            name="open_shift_unique",
+            unique=True,
+            partialFilterExpression={"ended_at": {"$type": "null"}},
+        ),
+    ],
+    "payroll_history": [
+        IndexModel(
+            [("user_id", ASCENDING), ("period_start", ASCENDING)],
+            name="user_period_unique",
+            unique=True,
+        ),
     ],
 }
 

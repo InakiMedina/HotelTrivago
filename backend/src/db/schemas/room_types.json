@@ -3,7 +3,7 @@
     "bsonType": "object",
     "title": "room_types",
     "description": "Room categories clients search and book (FR-4 to FR-7, FR-14).",
-    "required": ["_id", "name", "room_type", "price_cents", "amenities", "photos", "active", "created_at", "updated_at"],
+    "required": ["_id", "name", "room_type", "price_cents", "amenities", "photos", "max_guests", "active", "created_at", "updated_at"],
     "additionalProperties": false,
     "properties": {
       "_id": { "bsonType": "string", "pattern": "^R-[0-9]{3}$" },
@@ -39,7 +39,12 @@
           }
         }
       },
-      "max_guests": { "bsonType": ["int", "long"], "minimum": 1, "maximum": 10 },
+      "max_guests": {
+        "bsonType": ["int", "long"],
+        "minimum": 1,
+        "maximum": 10,
+        "description": "Guests per room; the backend checks max_guests x rooms >= guests (BR-04)."
+      },
       "bed_configuration": { "bsonType": "string", "maxLength": 80 },
       "upgrade_rank": {
         "bsonType": ["int", "long", "null"],

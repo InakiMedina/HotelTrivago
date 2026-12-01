@@ -1,0 +1,17 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "title": "role_configs",
+    "description": "Base salary and minimum floor per staff role (BR-19, BR-20, BR-20B). _id is the role.",
+    "required": ["_id", "base_hourly_rate_cents", "min_hourly_rate_cents", "payroll_type", "updated_at"],
+    "additionalProperties": false,
+    "properties": {
+      "_id": { "enum": ["booking_staff", "cleaning_staff", "admin"] },
+      "base_hourly_rate_cents": { "bsonType": ["int", "long"], "minimum": 1 },
+      "min_hourly_rate_cents": { "bsonType": ["int", "long"], "minimum": 1 },
+      "payroll_type": { "enum": ["automated", "exempt"] },
+      "updated_at": { "bsonType": "date" }
+    }
+  },
+  "$expr": { "$lte": ["$min_hourly_rate_cents", "$base_hourly_rate_cents"] }
+}

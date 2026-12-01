@@ -16,7 +16,10 @@
         "bsonType": ["date", "null"],
         "description": "When it last became clean; a vacant room turns dirty after dirty_after_days (BR-34)."
       },
-      "current_booking_id": { "bsonType": ["objectId", "null"] },
+      "current_reservation_id": {
+        "bsonType": ["objectId", "null"],
+        "description": "Reservation staying in the room (BR-11)."
+      },
       "updated_at": { "bsonType": "date" }
     },
     "anyOf": [
