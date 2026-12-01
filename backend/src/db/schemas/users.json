@@ -85,7 +85,8 @@
               "checkouts_completed": { "bsonType": ["int", "long"], "minimum": 0 },
               "room_assignments_made": { "bsonType": ["int", "long"], "minimum": 0 },
               "collisions_resolved": { "bsonType": ["int", "long"], "minimum": 0 },
-              "rooms_cleaned": { "bsonType": ["int", "long"], "minimum": 0 }
+              "rooms_cleaned": { "bsonType": ["int", "long"], "minimum": 0 },
+              "active_cleaning_tasks": { "bsonType": ["int", "long"], "minimum": 0 }
             }
           }
         }

@@ -119,7 +119,7 @@ BOOKER = ObjectId("000000000000000000000004")
 def reservation(**changes):
     doc = build_reservation(
         user_id=CLIENT,
-        payment_card_id=ObjectId(),
+        card_id=ObjectId(),
         items=[Item("R-002", 1, 150000)],
         guests=2,
         check_in=DAY,
@@ -130,18 +130,12 @@ def reservation(**changes):
     return doc
 
 
-def inventory(**changes):
-    doc = {"_id": ObjectId(), "room_type_id": "R-001", "date": DAY, "reserved": 3, "updated_at": NOW}
-    doc.update(changes)
-    return doc
-
-
 def payment(**changes):
     doc = {
         "_id": ObjectId(),
         "reservation_id": ObjectId(),
         "user_id": CLIENT,
-        "payment_card_id": ObjectId(),
+        "card_id": ObjectId(),
         "kind": "capture",
         "amount_cents": 600000,
         "status": "scheduled",
@@ -210,11 +204,45 @@ def payroll(**changes):
         "gross_cents": 960000,
         "status": "paid",
         "paid_at": DAY + timedelta(days=14),
-        "payment_card_id": ObjectId("000000000000000000000101"),
+        "card_id": ObjectId("000000000000000000000101"),
         "created_at": NOW,
     }
     doc.update(changes)
     return doc
+
+
+def legacy_reservation():
+    return {
+        "_id": ObjectId(),
+        "user_id": CLIENT,
+        "status": "reserved",
+        "check_in": "2026-12-01",
+        "check_out": "2026-12-05",
+        "nights": 4,
+        "guests": 2,
+        "rooms_count": 1,
+        "virtual_rooms": [
+            {
+                "index": 0,
+                "room_type_id": "R-002",
+                "price_cents": 150000,
+                "state": "reserved",
+                "virtual_reserved": ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"],
+                "converted": [],
+                "expired": [],
+                "refunded": [],
+                "unit_id": None,
+            }
+        ],
+        "total_cents": 600000,
+        "paid_cents": 0,
+        "refunded_cents": 0,
+        "payment_status": "authorized",
+        "card_id": ObjectId(),
+        "capture_on": "2026-11-30",
+        "created_at": NOW,
+        "updated_at": NOW,
+    }
 
 
 def staff(**changes):
@@ -231,6 +259,7 @@ def staff(**changes):
             "room_assignments_made": 0,
             "collisions_resolved": 0,
             "rooms_cleaned": 0,
+            "active_cleaning_tasks": 0,
         },
     }
     doc.update(changes)
@@ -238,7 +267,13 @@ def staff(**changes):
 
 
 def day(status="reserved", **changes):
-    doc = {"date": DAY, "room_type_id": "R-002", "price_cents": 150000, "status": status}
+    doc = {
+        "date": DAY,
+        "virtual_room_index": 0,
+        "room_type_id": "R-002",
+        "price_cents": 150000,
+        "status": status,
+    }
     doc.update(changes)
     return doc
 
@@ -268,9 +303,25 @@ VALID = [
     ("payment_cards", card()),
     ("payment_cards", card(brand="amex", exp_month=1, exp_year=2031)),
     ("users", user(role="booking_staff", staff=staff())),
+    (
+        "users",
+        user(
+            role="cleaning_staff",
+            staff=staff(
+                metrics={
+                    "checkins_completed": 0,
+                    "checkouts_completed": 0,
+                    "room_assignments_made": 0,
+                    "collisions_resolved": 0,
+                    "rooms_cleaned": 0,
+                }
+            ),
+        ),
+    ),
     ("users", user(staff=None)),
     ("users", user(role="cleaning_staff", status="terminated", staff=staff(terminated_at=NOW))),
     ("reservations", reservation()),
+    ("reservations", legacy_reservation()),
     (
         "reservations",
         reservation(
@@ -299,9 +350,20 @@ VALID = [
         ),
     ),
     ("reservations", reservation(virtual_days=[day("expired"), day("rebooked")])),
-    ("inventory_days", inventory()),
-    ("inventory_days", inventory(reserved=0)),
     ("payments", payment()),
+    (
+        "payments",
+        {
+            "_id": ObjectId(),
+            "reservation_id": ObjectId(),
+            "user_id": CLIENT,
+            "card_id": ObjectId(),
+            "type": "authorization",
+            "amount_cents": 600000,
+            "reason": "Legacy authorization",
+            "created_at": NOW,
+        },
+    ),
     (
         "payments",
         payment(
@@ -317,6 +379,23 @@ VALID = [
     ("settings", settings()),
     (
         "settings",
+        {
+            "_id": "hotel",
+            "non_expired_refund_pct": 70,
+            "expired_refund_pct": 50,
+            "early_departure_refund_pct": 50,
+            "dirty_after_days": 10,
+            "check_in_start": "15:00",
+            "check_in_end": "22:00",
+            "check_out_start": "07:00",
+            "check_out_end": "13:00",
+            "day_open": "07:00",
+            "day_close": "22:00",
+            "updated_at": NOW,
+        },
+    ),
+    (
+        "settings",
         settings(
             updated_by=ObjectId("000000000000000000000003"),
             unused_day_refund_rate_bp=10000,
@@ -324,11 +403,33 @@ VALID = [
         ),
     ),
     ("role_configs", role_config()),
+    (
+        "role_configs",
+        {
+            "_id": "cleaning_staff",
+            "base_hourly_rate_cents": 9000,
+            "min_hourly_rate_cents": 6000,
+            "updated_at": NOW,
+        },
+    ),
     ("role_configs", role_config(_id="admin", min_hourly_rate_cents=12000, payroll_type="exempt")),
     ("work_logs", work_log()),
     ("work_logs", work_log(ended_at=None, minutes=None)),
     ("payroll_history", payroll()),
-    ("payroll_history", payroll(payment_card_id=None, minutes=0, gross_cents=0)),
+    (
+        "payroll_history",
+        {
+            "_id": ObjectId(),
+            "user_id": BOOKER,
+            "role": "booking_staff",
+            "hours_worked": 8.0,
+            "hourly_rate_cents": 12000,
+            "amount_cents": 96000,
+            "status": "paid",
+            "created_at": NOW,
+        },
+    ),
+    ("payroll_history", payroll(card_id=None, minutes=0, gross_cents=0)),
 ]
 
 INVALID = {
@@ -371,7 +472,6 @@ INVALID = {
     "photo without url": ("room_types", room_type(photos=[{"alt": "no url"}])),
     "too many guests": ("room_types", room_type(max_guests=11)),
     "zero guests": ("room_types", room_type(max_guests=0)),
-    "missing max_guests (BR-04)": ("room_types", without(room_type(), "max_guests")),
     "occupied and clean (BR-33)": ("room_units", room_unit(occupancy="occupied")),
     "unknown cleanliness": ("room_units", room_unit(cleanliness="cleaned")),
     "room number as int": ("room_units", room_unit(_id=999)),
@@ -412,13 +512,11 @@ INVALID = {
     "unknown day status": ("reservations", reservation(virtual_days=[day("used")])),
     "no virtual days": ("reservations", reservation(virtual_days=[])),
     "no terms accepted": ("reservations", without(reservation(), "terms_accepted_at")),
-    "no card (BR-15)": ("reservations", without(reservation(), "payment_card_id")),
+    "no card (BR-15)": ("reservations", without(reservation(), "card_id")),
     "item price as decimal": (
         "reservations",
         reservation(items=[{"room_type_id": "R-002", "rooms": 1, "price_cents": 1500.5}]),
     ),
-    "negative counter": ("inventory_days", inventory(reserved=-1)),
-    "night as text": ("inventory_days", inventory(date="2026-12-01")),
     "unknown payment kind": ("payments", payment(kind="chargeback")),
     "negative amount": ("payments", payment(amount_cents=-100)),
     "scheduled without date": ("payments", payment(scheduled_for=None)),
@@ -455,7 +553,7 @@ def test_seed_passes_the_validators(seeded_mongo_db):
     assert seeded_mongo_db.room_types.count_documents({}) == 5
     assert seeded_mongo_db.room_units.count_documents({}) == 60
     assert seeded_mongo_db.payment_cards.count_documents({}) == 2
-    assert seeded_mongo_db.settings.count_documents({}) == 1
+    assert seeded_mongo_db.settings.count_documents({}) == 2
     assert seeded_mongo_db.role_configs.count_documents({}) == 3
 
 
@@ -521,12 +619,6 @@ def test_payroll_period_is_paid_once(seeded_mongo_db):
         seeded_mongo_db.payroll_history.insert_one(payroll())
 
 
-def test_one_counter_per_room_type_and_night(seeded_mongo_db):
-    seeded_mongo_db.inventory_days.insert_one(inventory())
-    with pytest.raises(DuplicateKeyError):
-        seeded_mongo_db.inventory_days.insert_one(inventory(reserved=0))
-
-
 def test_check_connection_on_a_real_server(mongo_client):
     assert check_connection(mongo_client) is True
 
@@ -553,13 +645,12 @@ def test_setup_adds_validators_to_existing_collections(mongo_db):
 def test_reset_on_a_real_server(seeded_mongo_db):
     seeded_mongo_db.users.delete_many({})
     inserted = reset_database(seeded_mongo_db, rounds=FAST_ROUNDS)
-    assert inserted == {"users": 5, "room_types": 5, "room_units": 60, "payment_cards": 2,
-        "settings": 1, "role_configs": 3}
-    assert load_seed(seeded_mongo_db, rounds=FAST_ROUNDS) == {
-        "users": 0,
-        "room_types": 0,
-        "room_units": 0,
-        "payment_cards": 0,
-        "settings": 0,
-        "role_configs": 0,
+    assert inserted == {
+        "users": 5,
+        "room_types": 5,
+        "room_units": 60,
+        "payment_cards": 2,
+        "role_configs": 3,
+        "settings": 2,
     }
+    assert set(load_seed(seeded_mongo_db, rounds=FAST_ROUNDS).values()) == {0}

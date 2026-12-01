@@ -2,32 +2,152 @@
   "$jsonSchema": {
     "bsonType": "object",
     "title": "payroll_history",
-    "description": "Simulated payroll payouts (BR-22): rate and minutes are snapshots. Unique per user and period start, so nobody is paid twice.",
-    "required": [
-      "_id", "user_id", "period_start", "period_end", "minutes", "hourly_rate_cents",
-      "gross_cents", "status", "paid_at", "payment_card_id", "created_at"
-    ],
-    "additionalProperties": false,
-    "properties": {
-      "_id": { "bsonType": "objectId" },
-      "user_id": { "bsonType": "objectId" },
-      "period_start": { "bsonType": "date" },
-      "period_end": { "bsonType": "date" },
-      "minutes": { "bsonType": ["int", "long"], "minimum": 0 },
-      "hourly_rate_cents": { "bsonType": ["int", "long"], "minimum": 1 },
-      "gross_cents": {
-        "bsonType": ["int", "long"],
-        "minimum": 0,
-        "description": "hourly_rate_cents x minutes / 60, rounded by the backend."
+    "description": "Accepts the backend and beta document formats during migration.",
+    "oneOf": [
+      {
+        "bsonType": "object",
+        "title": "payroll_history",
+        "description": "Simulated payroll payouts (BR-22).",
+        "required": [
+          "_id",
+          "user_id",
+          "role",
+          "hours_worked",
+          "hourly_rate_cents",
+          "amount_cents",
+          "status",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "_id": {
+            "bsonType": "objectId"
+          },
+          "user_id": {
+            "bsonType": "objectId"
+          },
+          "role": {
+            "enum": [
+              "booking_staff",
+              "cleaning_staff"
+            ]
+          },
+          "hours_worked": {
+            "bsonType": "number",
+            "minimum": 0
+          },
+          "hourly_rate_cents": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 1
+          },
+          "amount_cents": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 0
+          },
+          "status": {
+            "enum": [
+              "paid"
+            ]
+          },
+          "created_at": {
+            "bsonType": "date"
+          }
+        }
       },
-      "status": { "enum": ["paid"] },
-      "paid_at": { "bsonType": "date" },
-      "payment_card_id": {
-        "bsonType": ["objectId", "null"],
-        "description": "Staff card the payout went to, when there is one."
-      },
-      "created_at": { "bsonType": "date" }
-    }
+      {
+        "bsonType": "object",
+        "title": "payroll_history",
+        "description": "Simulated payroll payouts (BR-22): rate and minutes are snapshots. Unique per user and period start, so nobody is paid twice.",
+        "required": [
+          "_id",
+          "user_id",
+          "period_start",
+          "period_end",
+          "minutes",
+          "hourly_rate_cents",
+          "gross_cents",
+          "status",
+          "paid_at",
+          "card_id",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "_id": {
+            "bsonType": "objectId"
+          },
+          "user_id": {
+            "bsonType": "objectId"
+          },
+          "period_start": {
+            "bsonType": "date"
+          },
+          "period_end": {
+            "bsonType": "date"
+          },
+          "minutes": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 0
+          },
+          "hourly_rate_cents": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 1
+          },
+          "gross_cents": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 0,
+            "description": "hourly_rate_cents x minutes / 60, rounded by the backend."
+          },
+          "status": {
+            "enum": [
+              "paid"
+            ]
+          },
+          "paid_at": {
+            "bsonType": "date"
+          },
+          "created_at": {
+            "bsonType": "date"
+          },
+          "card_id": {
+            "bsonType": [
+              "objectId",
+              "null"
+            ],
+            "description": "Staff card the payout went to, when there is one."
+          }
+        }
+      }
+    ]
   },
-  "$expr": { "$gt": ["$period_end", "$period_start"] }
+  "$or": [
+    {
+      "period_start": {
+        "$exists": false
+      }
+    },
+    {
+      "$expr": {
+        "$gt": [
+          "$period_end",
+          "$period_start"
+        ]
+      }
+    }
+  ]
 }

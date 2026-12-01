@@ -10,8 +10,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src ./src
 
-RUN useradd --create-home appuser
+RUN useradd --create-home appuser \
+    && mkdir -p /app/uploads \
+    && chown appuser /app/uploads
 USER appuser
+
+ENV UPLOAD_DIR=/app/uploads
 
 EXPOSE 5000
 

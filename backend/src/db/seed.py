@@ -62,6 +62,7 @@ def build_staff(rate_cents: int, now: datetime) -> dict:
             "room_assignments_made": 0,
             "collisions_resolved": 0,
             "rooms_cleaned": 0,
+            "active_cleaning_tasks": 0,
         },
     }
 
@@ -95,8 +96,18 @@ def build_users(
 
 
 def build_settings(now: datetime) -> list[dict]:
-    """The settings document with the default rates, windows and timezone."""
-    return [{**_read("settings"), "updated_at": now, "updated_by": None}]
+    """Seed both policy formats while legacy and beta services coexist."""
+    settings = _read("settings")
+    if isinstance(settings, dict):
+        settings = [settings]
+    return [
+        {
+            **entry,
+            "updated_at": now,
+            **({"updated_by": None} if entry["_id"] == "app" else {}),
+        }
+        for entry in settings
+    ]
 
 
 def build_role_configs(now: datetime) -> list[dict]:
@@ -159,8 +170,8 @@ def seed_documents(
         "room_types": build_room_types(now),
         "room_units": build_room_units(now),
         "payment_cards": build_payment_cards(now),
-        "settings": build_settings(now),
         "role_configs": build_role_configs(now),
+        "settings": build_settings(now),
     }
 
 
