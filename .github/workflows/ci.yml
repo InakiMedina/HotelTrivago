@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   backend-tests:
-    name: Backend tests and coverage
+    name: Backend tests, coverage and lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -60,10 +60,14 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: backend/requirements-test.txt
+          cache-dependency-path: backend/requirements-dev.txt
 
       - name: Instalar dependencias de pruebas
-        run: python -m pip install -r requirements-test.txt
+        run: python -m pip install -r requirements-dev.txt
+        working-directory: backend
+
+      - name: Ejecutar Pylint
+        run: python -m pylint src
         working-directory: backend
 
       - name: Ejecutar pruebas y exigir cobertura mínima del 80%
@@ -144,44 +148,3 @@ jobs:
       - name: Detener servicios y eliminar datos de CI
         if: always()
         run: docker compose down --volumes --remove-orphans
-  backend-tests:
-    name: Backend tests, coverage y lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    services:
-      mongodb:
-        image: mongo:8.0
-        ports:
-          - 27017:27017
-
-    env:
-      MONGO_TEST_URI: mongodb://127.0.0.1:27017
-      API_TEST_MONGO_URI: mongodb://127.0.0.1:27017
-      BCRYPT_ROUNDS: "4"
-
-    defaults:
-      run:
-        working-directory: backend
-
-    steps:
-      - name: Obtener el código
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Instalar Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-          cache-dependency-path: backend/requirements-dev.txt
-
-      - name: Instalar dependencias
-        run: pip install -r requirements-dev.txt
-
-      - name: Pylint
-        run: python -m pylint src
-
-      - name: Pruebas con cobertura mínima de 80 %
-        run: python -m pytest tests --cov=src --cov-report=term-missing --cov-fail-under=80
