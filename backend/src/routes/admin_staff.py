@@ -29,8 +29,7 @@ def list_staff():
             raise invalid("invalid_status", "Status must be active or terminated")
         query["status"] = request.args["status"]
     users = list(db().users.find(query).sort("email", 1))
-    profiles = {p["user_id"]: p for p in db().staff_profiles.find({"user_id": {"$in": [u["_id"] for u in users]}})}
-    return jsonify(staff=[_staff_json(u, profiles.get(u["_id"])) for u in users])
+    return jsonify(staff=[_staff_json(user, user.get("staff")) for user in users])
 
 
 @bp.post("/staff")

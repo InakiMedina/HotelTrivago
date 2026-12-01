@@ -11,5 +11,15 @@
     "check_out_end": "13:00",
     "day_open": "07:00",
     "day_close": "22:00"
+  },
+  {
+    "_id": "app",
+    "unused_day_refund_rate_bp": 7000,
+    "expired_day_refund_rate_bp": 5000,
+    "expired_day_rebooking_rate_bp": 12000,
+    "dirty_after_days": 10,
+    "check_in_window": { "start": "15:00", "end": "22:00" },
+    "check_out_window": { "start": "07:00", "end": "13:00" },
+    "timezone": "America/Mexico_City"
   }
 ]

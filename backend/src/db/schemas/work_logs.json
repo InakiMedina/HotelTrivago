@@ -1,0 +1,33 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "title": "work_logs",
+    "description": "Staff shifts (BR-21). An open shift has ended_at and minutes null; a user has at most one open shift.",
+    "required": ["_id", "user_id", "started_at", "ended_at", "minutes", "payroll_id", "created_at"],
+    "additionalProperties": false,
+    "properties": {
+      "_id": { "bsonType": "objectId" },
+      "user_id": { "bsonType": "objectId" },
+      "started_at": { "bsonType": "date" },
+      "ended_at": { "bsonType": ["date", "null"] },
+      "minutes": { "bsonType": ["int", "long", "null"], "minimum": 0 },
+      "payroll_id": {
+        "bsonType": ["objectId", "null"],
+        "description": "payroll_history entry that paid this shift; null until paid."
+      },
+      "created_at": { "bsonType": "date" }
+    },
+    "anyOf": [
+      { "properties": { "ended_at": { "bsonType": "null" }, "minutes": { "bsonType": "null" } } },
+      {
+        "properties": {
+          "ended_at": { "bsonType": "date" },
+          "minutes": { "bsonType": ["int", "long"] }
+        }
+      }
+    ]
+  },
+  "$expr": {
+    "$or": [{ "$eq": ["$ended_at", null] }, { "$gt": ["$ended_at", "$started_at"] }]
+  }
+}

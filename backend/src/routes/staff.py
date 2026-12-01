@@ -131,7 +131,7 @@ def occupancy():
 @auth.login_required(*EMPLOYEES)
 def my_profile():
     """The employee's own rate, hours, metrics and payouts."""
-    profile = db().staff_profiles.find_one({"user_id": g.user["_id"]})
+    profile = g.user.get("staff")
     payouts = db().payroll_history.find({"user_id": g.user["_id"]}).sort("created_at", -1)
     return jsonify(staff=staff_svc.serialize(g.user, profile), payouts=[staff_svc.payout_json(p) for p in payouts])
 

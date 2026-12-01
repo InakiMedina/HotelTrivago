@@ -37,7 +37,8 @@
     "role": "booking_staff",
     "first_name": "Booking",
     "last_name": "Staff One",
-    "phone": { "country_code": "+52", "number": "5500000004" }
+    "phone": { "country_code": "+52", "number": "5500000004" },
+    "staff": true
   },
   {
     "test_id": "U-05",
@@ -47,6 +48,7 @@
     "role": "cleaning_staff",
     "first_name": "Cleaning",
     "last_name": "Staff One",
-    "phone": { "country_code": "+52", "number": "5500000005" }
+    "phone": { "country_code": "+52", "number": "5500000005" },
+    "staff": true
   }
 ]

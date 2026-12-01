@@ -126,24 +126,34 @@ git push origin feat/CI-CD
 
 El `git add` de este ejemplo solo incluye Compose. Si modificaste otros archivos, revisarlos y agregarlos explícitamente. No crear un commit si no existen cambios pendientes.
 
-## 9. Abrir el pull request y comprobar CI
+## 9. Ejecutar las pruebas del backend localmente
+
+Las pruebas de integración requieren una instancia MongoDB accesible. Configurar `MONGO_HOST`, `MONGO_PORT`, `MONGO_DB`, `MONGO_USERNAME`, `MONGO_PASSWORD` y `MONGO_AUTH_SOURCE` para esa instancia y ejecutar:
+
+```powershell
+Set-Location backend
+python -m pip install -r requirements-test.txt
+python -m pytest --cov=src --cov-report=term-missing --cov-fail-under=80
+```
+
+La suite comprueba `/health` y una escritura/lectura en MongoDB con autenticación. La cobertura se mide sobre `backend/src`; pytest falla si es menor a 80%.
+
+## 10. Abrir el pull request y comprobar CI
 
 En GitHub:
 
 1. Abrir un pull request con base `beta` y compare `feat/CI-CD`.
 2. Revisar la pestaña Checks.
-3. Comprobar que `Docker Compose smoke test` termina correctamente.
+3. Comprobar que `Backend tests and coverage` y `Docker Compose smoke test` terminan correctamente.
 4. Si falla, consultar el paso fallido y el diagnóstico antes de corregir y volver a subir cambios.
 
 El workflow revisado escucha pushes a `beta` y `main`, no a `feat/CI-CD`. Un push a la rama de trabajo actualizará el check si ya existe un PR abierto hacia una de esas ramas objetivo.
 
-## 10. Siguientes entregables
+## 11. Siguientes entregables
 
 - Obtener una ejecución exitosa del smoke test.
-- Añadir pruebas Pytest y definir el alcance de cobertura mínima del 80%.
 - Añadir el linter del backend y después las validaciones del frontend cuando esté implementado.
 - Configurar checks obligatorios y revisión de PR en las ramas compartidas.
-- Añadir una prueba de conexión autenticada a MongoDB.
 - Diseñar publicación de imágenes y despliegue a AWS en una etapa separada.
 
 ## Referencias

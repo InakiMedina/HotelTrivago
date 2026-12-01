@@ -26,9 +26,9 @@ COLLECTIONS: tuple[str, ...] = (
     "payment_cards",
     "reservations",
     "payments",
-    "staff_profiles",
     "role_configs",
     "settings",
+    "work_logs",
     "payroll_history",
 )
 
@@ -77,16 +77,32 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("user_id", ASCENDING), ("created_at", ASCENDING)], name="user_created"),
         IndexModel([("status", ASCENDING), ("check_in", ASCENDING)], name="status_check_in"),
         IndexModel([("check_in", ASCENDING), ("check_out", ASCENDING)], name="stay_dates"),
+        IndexModel([("user_id", ASCENDING), ("check_in", ASCENDING)], name="user_check_in"),
     ],
     "payments": [
         IndexModel([("reservation_id", ASCENDING)], name="reservation_id"),
+        IndexModel(
+            [("status", ASCENDING), ("scheduled_for", ASCENDING)], name="status_scheduled_for"
+        ),
     ],
-    "staff_profiles": [
-        IndexModel([("user_id", ASCENDING)], name="user_id_unique", unique=True),
-        IndexModel([("role", ASCENDING)], name="role"),
+    "work_logs": [
+        IndexModel([("user_id", ASCENDING), ("started_at", ASCENDING)], name="user_started_at"),
+        IndexModel(
+            [("user_id", ASCENDING)],
+            name="open_shift_unique",
+            unique=True,
+            partialFilterExpression={"ended_at": {"$type": "null"}},
+        ),
     ],
     "payroll_history": [
         IndexModel([("user_id", ASCENDING), ("created_at", ASCENDING)], name="user_created"),
+        # Legacy payouts have no period_start; scope period uniqueness to beta records.
+        IndexModel(
+            [("user_id", ASCENDING), ("period_start", ASCENDING)],
+            name="user_period_unique",
+            unique=True,
+            partialFilterExpression={"period_start": {"$type": "date"}},
+        ),
     ],
 }
 

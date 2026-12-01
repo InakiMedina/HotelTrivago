@@ -31,7 +31,7 @@ def unit(db, number):
 
 def metrics(db, email):
     user = db.users.find_one({"email": email})
-    return db.staff_profiles.find_one({"user_id": user["_id"]})["metrics"]
+    return db.users.find_one({"_id": user["_id"]})["staff"]["metrics"]
 
 
 def test_check_in_assigns_a_room_and_consumes_the_first_day(desk, stay, clock, db):
@@ -44,7 +44,7 @@ def test_check_in_assigns_a_room_and_consumes_the_first_day(desk, stay, clock, d
     assert room["converted"] == [days(clock, 0)] and len(room["virtual_reserved"]) == 3
     assert room["virtual_status"] == "partially_converted"
     assert unit(db, "301")["occupancy"] == "occupied" and unit(db, "301")["cleanliness"] == "dirty"
-    assert str(unit(db, "301")["current_booking_id"]) == res["id"]
+    assert str(unit(db, "301")["current_reservation_id"]) == res["id"]
     assert metrics(db, "booking1@example.com")["checkins_completed"] == 1
     assert metrics(db, "booking1@example.com")["room_assignments_made"] == 1
 
@@ -152,7 +152,11 @@ def test_normal_check_out(desk, stay, clock, db):
     assert res["status"] == "checked_out" and res["refunded_cents"] == 0
     assert res["virtual_rooms"][0]["virtual_status"] == "converted" and len(res["virtual_rooms"][0]["converted"]) == 4
     freed = unit(db, "301")
-    assert freed["occupancy"] == "vacant" and freed["cleanliness"] == "dirty" and freed["current_booking_id"] is None
+    assert (
+        freed["occupancy"] == "vacant"
+        and freed["cleanliness"] == "dirty"
+        and freed["current_reservation_id"] is None
+    )
     assert metrics(db, "booking1@example.com")["checkouts_completed"] == 1
 
 

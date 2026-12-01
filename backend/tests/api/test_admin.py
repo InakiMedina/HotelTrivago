@@ -75,14 +75,14 @@ def test_fire_ends_sessions_and_blocks_login(admin, desk, anon):
 
 def test_individual_salary_respects_the_floor(admin):
     user_id = admin.get("/api/admin/staff?role=booking_staff").get_json()["staff"][0]["id"]
-    ok = admin.patch(f"/api/admin/staff/{user_id}/salary", {"hourly_rate": 100})  # a decrease, above the floor of 80
+    ok = admin.patch(f"/api/admin/staff/{user_id}/salary", {"hourly_rate": 110})  # above the beta floor of 100
     assert (
         ok.status_code == 200
-        and ok.get_json()["staff"]["hourly_rate"] == 100
+        and ok.get_json()["staff"]["hourly_rate"] == 110
         and ok.get_json()["staff"]["tied_to_base"] is False
     )
-    assert admin.patch(f"/api/admin/staff/{user_id}/salary", {"hourly_rate": 80}).status_code == 200
-    below = admin.patch(f"/api/admin/staff/{user_id}/salary", {"hourly_rate": 79.99})
+    assert admin.patch(f"/api/admin/staff/{user_id}/salary", {"hourly_rate": 100}).status_code == 200
+    below = admin.patch(f"/api/admin/staff/{user_id}/salary", {"hourly_rate": 99.99})
     assert below.status_code == 422 and below.get_json()["code"] == "salary_below_minimum"
     for bad in (0, -5, "abc", None, True):
         assert admin.patch(f"/api/admin/staff/{user_id}/salary", {"hourly_rate": bad}).status_code == 422
@@ -134,9 +134,13 @@ def test_logging_hours_and_payroll(admin, desk, cleaner, db):
     assert again["total_cents"] == 0
 
 
-def test_payroll_skips_terminated_staff(admin):
+def test_payroll_skips_terminated_staff(admin, db):
     user_id = admin.get("/api/admin/staff?role=cleaning_staff").get_json()["staff"][0]["id"]
     admin.delete(f"/api/admin/staff/{user_id}")
+    db.users.update_one(
+        {"email": "booking1@example.com"},
+        {"$set": {"staff.minutes_in_period": 60}},
+    )
     assert [p["role"] for p in admin.post("/api/admin/payroll/run").get_json()["payouts"]] == ["booking_staff"]
 
 

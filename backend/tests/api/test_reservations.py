@@ -52,6 +52,24 @@ def test_booking_a_bundle_of_rooms(client1, card, clock):
     assert res["total_cents"] == (100000 * 2 + 45000) * 4
 
 
+def test_unlinked_virtual_days_are_normalized_when_cancelling(client1, card, clock, db):
+    from bson import ObjectId
+
+    res = book(client1, clock, card)
+    doc = db.reservations.find_one({"_id": ObjectId(res["id"])})
+    for day in doc["virtual_days"]:
+        day.pop("virtual_room_index")
+        day["date"] = day["date"].replace(tzinfo=None)
+    db.reservations.replace_one({"_id": doc["_id"]}, doc)
+
+    response = client1.post(f"/api/reservations/{res['id']}/cancel")
+    assert response.status_code == 200
+    persisted = db.reservations.find_one({"_id": doc["_id"]})
+    assert len(persisted["virtual_days"]) == 4
+    assert {day["virtual_room_index"] for day in persisted["virtual_days"]} == {0}
+    assert {day["status"] for day in persisted["virtual_days"]} == {"refunded"}
+
+
 def test_booking_close_to_check_in_charges_immediately(client1, card, clock, db):
     res = book(client1, clock, card, start=1)
     assert res["payment_status"] == "captured" and res["paid_cents"] == 600000

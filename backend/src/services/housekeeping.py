@@ -48,7 +48,9 @@ def serialize(unit: dict) -> dict:
         "status": status_of(unit),
         "needs_cleaning": unit["cleanliness"] == "dirty",
         "out_of_order": unit["out_of_order"],
-        "current_booking_id": None if unit.get("current_booking_id") is None else str(unit["current_booking_id"]),
+        "current_reservation_id": (
+            None if unit.get("current_reservation_id") is None else str(unit["current_reservation_id"])
+        ),
     }
 
 

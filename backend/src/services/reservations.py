@@ -9,7 +9,7 @@ check-in), ``refunded`` or ``forfeited`` (eviction).
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
 from bson import ObjectId
@@ -36,8 +36,76 @@ def load(reservation_id: Any, *, owner: ObjectId | None = None) -> dict:
     return doc
 
 
+def _virtual_day_datetime(value: str | datetime) -> datetime:
+    if isinstance(value, datetime):
+        day = value.astimezone(timezone.utc).date() if value.tzinfo else value.date()
+    else:
+        day = date.fromisoformat(value)
+    return datetime.combine(day, time.min, tzinfo=timezone.utc)
+
+
+def _sync_virtual_days(reservation: dict) -> None:
+    """Keep the per-night ownership ledger aligned with each virtual room."""
+    days = reservation.setdefault("virtual_days", [])
+    by_room_and_date = {}
+    unlinked_days = {}
+    for day in days:
+        day_date = _virtual_day_datetime(day["date"])
+        day["date"] = day_date
+        index = day.get("virtual_room_index")
+        if index is None:
+            unlinked_days.setdefault((day["room_type_id"], day_date), []).append(day)
+        else:
+            by_room_and_date[(index, day_date)] = day
+    states = (
+        ("virtual_reserved", "reserved"),
+        ("converted", "converted"),
+        ("expired", "expired"),
+        ("refunded", "refunded"),
+        ("forfeited", "forfeited"),
+    )
+    for room in reservation.get("virtual_rooms", []):
+        for field, status in states:
+            for value in room.get(field, []):
+                day_date = _virtual_day_datetime(value)
+                key = (room["index"], day_date)
+                day = by_room_and_date.get(key)
+                if day is None:
+                    candidates = unlinked_days.get((room["room_type_id"], day_date), [])
+                    if candidates:
+                        day = candidates.pop(0)
+                        day["virtual_room_index"] = room["index"]
+                        by_room_and_date[key] = day
+                if day is None:
+                    day = {
+                        "date": day_date,
+                        "virtual_room_index": room["index"],
+                        "room_type_id": room["room_type_id"],
+                        "price_cents": room["price_cents"],
+                        "status": status,
+                        "room_unit_id": None,
+                    }
+                    days.append(day)
+                    by_room_and_date[key] = day
+                day["status"] = status
+                if status == "reserved":
+                    day["room_unit_id"] = room.get("unit_id")
+                elif status == "converted":
+                    day["room_unit_id"] = day.get("room_unit_id") or room.get("unit_id")
+
+
+def _mark_virtual_day(reservation: dict, room: dict, value: str, status: str) -> None:
+    _sync_virtual_days(reservation)
+    key = (room["index"], _virtual_day_datetime(value))
+    for day in reservation["virtual_days"]:
+        if (day.get("virtual_room_index"), _virtual_day_datetime(day["date"])) == key:
+            day["status"] = status
+            return
+
+
 def save(reservation: dict) -> None:
     """Persist the reservation as it is in memory."""
+    _sync_virtual_days(reservation)
     reservation["updated_at"] = clock.now()
     db().reservations.replace_one({"_id": reservation["_id"]}, reservation)
 
@@ -71,9 +139,11 @@ def virtual_status(room: dict) -> str:
 
 def bump(actor: dict, **metrics: int) -> None:
     """Increase work metrics of a staff member (BR-21). Admins have no profile."""
-    db().staff_profiles.update_one(
-        {"user_id": actor["_id"]},
-        {"$inc": {f"metrics.{name}": value for name, value in metrics.items()}},
+    if actor.get("staff") is None:
+        return
+    db().users.update_one(
+        {"_id": actor["_id"], "staff": {"$type": "object"}},
+        {"$inc": {f"staff.metrics.{name}": value for name, value in metrics.items()}},
     )
 
 
@@ -276,6 +346,7 @@ def create(user: dict, data: dict) -> dict:
         "created_at": now,
         "updated_at": now,
     }
+    _sync_virtual_days(reservation)
     payments.record(reservation, "authorization", reservation["total_cents"], "Card authorized at booking")
     payments.capture_if_due(reservation, clock.today())
     db().reservations.insert_one(reservation)
@@ -338,6 +409,9 @@ def reschedule(reservation: dict, data: dict) -> dict:
         if availability.remaining(type_id, days, exclude=reservation["_id"]) < quantity:
             raise conflict("room_unavailable", "Not enough rooms for the new dates")
     for room in reservation["virtual_rooms"]:
+        for old_day in room["virtual_reserved"]:
+            _mark_virtual_day(reservation, room, old_day, "rebooked")
+    for room in reservation["virtual_rooms"]:
         room["virtual_reserved"] = [day.isoformat() for day in days]
     reservation["check_in"], reservation["check_out"] = start.isoformat(), end.isoformat()
     reservation["capture_on"] = (start - timedelta(days=1)).isoformat()
@@ -367,6 +441,7 @@ def rebook_expired(reservation: dict, data: dict) -> dict:
         raise conflict("room_unavailable", "No rooms of this type are available on that date")
     fee = payments.percent_of(1, room["price_cents"], REBOOKING_PREMIUM_PCT)
     payments.record(reservation, "rebooking_fee", fee, f"Rebooked {old} to {new} at 120%")
+    _mark_virtual_day(reservation, room, old, "rebooked")
     room["expired"].remove(old)
     room["virtual_reserved"] = sorted(room["virtual_reserved"] + [new])
     reservation["total_cents"] += fee
@@ -440,7 +515,7 @@ def check_in(reservation: dict, data: dict, actor: dict) -> dict:
                 "occupancy": "occupied",
                 "cleanliness": "dirty",
                 "clean_since": None,
-                "current_booking_id": reservation["_id"],
+                "current_reservation_id": reservation["_id"],
                 "updated_at": now,
             }
         },
@@ -508,7 +583,7 @@ def _release_unit(unit_id: str | None, now) -> None:
             "$set": {
                 "occupancy": "vacant",
                 "clean_since": None,
-                "current_booking_id": None,
+                "current_reservation_id": None,
                 "cleanliness": "cleaning" if unit["cleanliness"] == "cleaning" else "dirty",
                 "updated_at": now,
             }
@@ -548,7 +623,7 @@ def switch_room(reservation: dict, data: dict, actor: dict) -> dict:
                 "occupancy": "occupied",
                 "cleanliness": "dirty",
                 "clean_since": None,
-                "current_booking_id": reservation["_id"],
+                "current_reservation_id": reservation["_id"],
                 "updated_at": now,
             }
         },

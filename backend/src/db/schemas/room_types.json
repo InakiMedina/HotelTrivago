@@ -39,7 +39,12 @@
           }
         }
       },
-      "max_guests": { "bsonType": ["int", "long"], "minimum": 1, "maximum": 10 },
+      "max_guests": {
+        "bsonType": ["int", "long"],
+        "minimum": 1,
+        "maximum": 10,
+        "description": "Guests per room; the backend checks max_guests x rooms >= guests (BR-04)."
+      },
       "bed_configuration": { "bsonType": "string", "maxLength": 80 },
       "upgrade_rank": {
         "bsonType": ["int", "long", "null"],

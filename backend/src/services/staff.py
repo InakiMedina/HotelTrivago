@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import timezone
 from typing import Any
 
+from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from ..core import auth, clock, validation
@@ -56,8 +58,8 @@ def serialize(user: dict, profile: dict | None) -> dict:
             hourly_rate_cents=profile["hourly_rate_cents"],
             hourly_rate=pesos(profile["hourly_rate_cents"]),
             tied_to_base=profile["tied_to_base"],
-            hours_worked_in_period=profile["hours_worked_in_period"],
-            total_lifetime_hours=profile["total_lifetime_hours"],
+            hours_worked_in_period=profile["minutes_in_period"] / 60,
+            total_lifetime_hours=profile["lifetime_minutes"] / 60,
             metrics=profile["metrics"],
         )
     return out
@@ -69,7 +71,7 @@ def get_staff(user_id: Any) -> tuple[dict, dict | None]:
     user = db().users.find_one({"_id": oid, "role": {"$in": list(STAFF_ROLES)}}) if oid else None
     if user is None:
         raise not_found("staff_not_found", "Staff member not found")
-    return user, db().staff_profiles.find_one({"user_id": user["_id"]})
+    return user, user.get("staff")
 
 
 def hire(data: dict) -> tuple[dict, dict]:
@@ -86,32 +88,36 @@ def hire(data: dict) -> tuple[dict, dict]:
         **validation.person_names(data),
         "created_at": now,
         "updated_at": now,
+        "staff": {
+            "hourly_rate_cents": role_config(role)["base_hourly_rate_cents"],
+            "tied_to_base": True,
+            "hired_at": now,
+            "terminated_at": None,
+            "minutes_in_period": 0,
+            "lifetime_minutes": 0,
+            "metrics": dict(EMPTY_METRICS),
+        },
     }
     try:
         user["_id"] = db().users.insert_one(user).inserted_id
     except DuplicateKeyError as error:
         raise conflict("email_already_registered", "This email is already registered") from error
-    profile = {
-        "user_id": user["_id"],
-        "role": role,
-        "hourly_rate_cents": role_config(role)["base_hourly_rate_cents"],
-        "tied_to_base": True,
-        "hours_worked_in_period": 0,
-        "total_lifetime_hours": 0,
-        "metrics": dict(EMPTY_METRICS),
-        "created_at": now,
-        "updated_at": now,
-    }
-    profile["_id"] = db().staff_profiles.insert_one(profile).inserted_id
-    return user, profile
+    return user, user["staff"]
 
 
 def fire(user_id: Any) -> dict:
     """Terminate an account and close its sessions (ST-5)."""
-    user, _ = get_staff(user_id)
-    db().users.update_one({"_id": user["_id"]}, {"$set": {"status": "terminated", "updated_at": clock.now()}})
+    user, profile = get_staff(user_id)
+    if profile is None:
+        raise not_found("staff_profile_not_found", "Staff profile not found")
+    now = clock.now()
+    db().users.update_one(
+        {"_id": user["_id"]},
+        {"$set": {"status": "terminated", "staff.terminated_at": now, "updated_at": now}},
+    )
     auth.end_sessions(user["_id"])
     user["status"] = "terminated"
+    profile["terminated_at"] = now
     return user
 
 
@@ -128,8 +134,16 @@ def set_salary(user_id: Any, hourly_rate: Any) -> dict:
         raise invalid(
             "salary_below_minimum", f"The hourly rate cannot be below {pesos(floor)} MXN", minimum=pesos(floor)
         )
-    db().staff_profiles.update_one(
-        {"_id": profile["_id"]}, {"$set": {"hourly_rate_cents": rate, "tied_to_base": False, "updated_at": clock.now()}}
+    now = clock.now()
+    db().users.update_one(
+        {"_id": user["_id"]},
+        {
+            "$set": {
+                "staff.hourly_rate_cents": rate,
+                "staff.tied_to_base": False,
+                "updated_at": now,
+            }
+        },
     )
     profile.update(hourly_rate_cents=rate, tied_to_base=False)
     return profile
@@ -164,9 +178,13 @@ def set_role_config(role: str, data: dict) -> dict:
     )
     if base > current["base_hourly_rate_cents"]:
         # Raising the base lifts employees still tied to it; lowering never touches anyone.
-        db().staff_profiles.update_many(
-            {"role": role, "tied_to_base": True, "hourly_rate_cents": {"$lt": base}},
-            {"$set": {"hourly_rate_cents": base, "updated_at": now}},
+        db().users.update_many(
+            {
+                "role": role,
+                "staff.tied_to_base": True,
+                "staff.hourly_rate_cents": {"$lt": base},
+            },
+            {"$set": {"staff.hourly_rate_cents": base, "updated_at": now}},
         )
     return {
         "role": role,
@@ -180,37 +198,70 @@ def set_role_config(role: str, data: dict) -> dict:
 def log_hours(user: dict, hours: Any) -> dict:
     """A staff member logs worked hours (BR-21)."""
     value = validation.number(hours, "invalid_hours", "Hours must be between 0 and 24", minimum=0.01, maximum=24)
-    result = db().staff_profiles.find_one_and_update(
-        {"user_id": user["_id"]},
-        {"$inc": {"hours_worked_in_period": value, "total_lifetime_hours": value}, "$set": {"updated_at": clock.now()}},
-        return_document=True,
+    minutes = int(round(value * 60))
+    result = db().users.find_one_and_update(
+        {"_id": user["_id"], "staff": {"$type": "object"}},
+        {
+            "$inc": {
+                "staff.minutes_in_period": minutes,
+                "staff.lifetime_minutes": minutes,
+            },
+            "$set": {"updated_at": clock.now()},
+        },
+        return_document=ReturnDocument.AFTER,
     )
-    if result is None:
+    if result is None or result.get("staff") is None:
         raise not_found("staff_profile_not_found", "Staff profile not found")
-    return result
+    return result["staff"]
 
 
 def run_payroll() -> list[dict]:
     """Pay every active employee and reset the period counter (BR-22)."""
     now = clock.now()
     payouts = []
-    for profile in db().staff_profiles.find():
-        user = db().users.find_one({"_id": profile["user_id"], "status": "active"})
-        if user is None:
+    for user in db().users.find(
+        {"role": {"$in": list(STAFF_ROLES)}, "status": "active", "staff": {"$type": "object"}}
+    ):
+        profile = user["staff"]
+        minutes = profile["minutes_in_period"]
+        if minutes == 0:
             continue
-        hours = profile["hours_worked_in_period"]
+        previous = db().payroll_history.find_one(
+            {"user_id": user["_id"]}, sort=[("period_end", -1), ("created_at", -1)]
+        )
+        period_start = (
+            previous.get("period_end", previous.get("created_at"))
+            if previous
+            else now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        )
+        if period_start.tzinfo is None:
+            period_start = period_start.replace(tzinfo=timezone.utc)
+        else:
+            period_start = period_start.astimezone(timezone.utc)
+        if period_start >= now:
+            raise conflict("payroll_period_not_elapsed", "Payroll period end must be after its start")
+        card = db().payment_cards.find_one({"user_id": user["_id"]})
         payout = {
             "user_id": user["_id"],
-            "role": profile["role"],
-            "hours_worked": hours,
+            "period_start": period_start,
+            "period_end": now,
+            "minutes": minutes,
             "hourly_rate_cents": profile["hourly_rate_cents"],
-            "amount_cents": int(round(profile["hourly_rate_cents"] * hours)),
+            "gross_cents": int(round(profile["hourly_rate_cents"] * minutes / 60)),
             "status": "paid",
+            "paid_at": now,
+            "card_id": card["_id"] if card else None,
             "created_at": now,
         }
         payout["_id"] = db().payroll_history.insert_one(payout).inserted_id
-        db().staff_profiles.update_one(
-            {"_id": profile["_id"]}, {"$set": {"hours_worked_in_period": 0, "updated_at": now}}
+        db().users.update_one(
+            {"_id": user["_id"]},
+            {"$set": {"staff.minutes_in_period": 0, "updated_at": now}},
+        )
+        payout.update(
+            role=user["role"],
+            hours_worked=minutes / 60,
+            amount_cents=payout["gross_cents"],
         )
         payouts.append(payout)
     return payouts
@@ -218,14 +269,25 @@ def run_payroll() -> list[dict]:
 
 def payout_json(payout: dict) -> dict:
     """JSON shape of a payroll record."""
+    role = payout.get("role")
+    if role is None:
+        user = db().users.find_one({"_id": payout["user_id"]}, {"role": 1})
+        if user is None:
+            raise not_found("staff_not_found", "Staff member not found")
+        role = user["role"]
+    hours = payout.get("hours_worked")
+    if hours is None:
+        hours = payout["minutes"] / 60
+    amount_cents = payout["amount_cents"] if "amount_cents" in payout else payout["gross_cents"]
+    created_at = payout["created_at"] if "created_at" in payout else payout["paid_at"]
     return {
         "id": str(payout["_id"]),
         "user_id": str(payout["user_id"]),
-        "role": payout["role"],
-        "hours_worked": payout["hours_worked"],
+        "role": role,
+        "hours_worked": hours,
         "hourly_rate": pesos(payout["hourly_rate_cents"]),
-        "amount_cents": payout["amount_cents"],
-        "amount": pesos(payout["amount_cents"]),
+        "amount_cents": amount_cents,
+        "amount": pesos(amount_cents),
         "status": payout["status"],
-        "created_at": iso(payout["created_at"]),
+        "created_at": iso(created_at),
     }
