@@ -23,10 +23,51 @@ make seed / make db-reset          # load the seed / drop and reload it (dev and
 
 cd backend
 pip install -r requirements-dev.txt
-python -m pytest tests --cov=src   # mongomock; no server needed
-API_TEST_MONGO_URI=mongodb://localhost:27017 python -m pytest tests/api   # same tests on a real MongoDB, validators on
+python -m pytest tests --cov=src --ignore=tests/db/test_mongodb.py  # mock tests; no MongoDB needed
+API_TEST_MONGO_URI=mongodb://localhost:27017 python -m pytest tests/api  # API tests on real MongoDB
 python -m pylint src
 ```
+
+### Docker test runner (PowerShell)
+
+From the repository root, run the full suite against the Compose MongoDB:
+
+```powershell
+.\scripts\test-backend-docker.ps1
+```
+
+This runs API and database tests, enables the real-Mongo test fixtures, and disables
+the app's automatic startup seeding in the test container. It uses the credentials
+in `.env`; `MONGO_DB` must end in `_dev` or `_test`. The suite writes to disposable
+test databases and removes its temporary records.
+
+To reinitialize MongoDB with a new, randomly generated local root password and run
+the suite, use:
+
+```powershell
+.\scripts\test-backend-docker.ps1 -ResetMongo
+```
+
+The script asks for confirmation, then removes the Compose MongoDB volume, updates
+`MONGO_ROOT_PASSWORD` and `MONGO_DB` in the ignored local `.env`, starts MongoDB,
+and runs the tests. **This permanently deletes all MongoDB data in that Compose
+volume.** The generated password is not printed; it is saved only in `.env`.
+
+Run suites separately with:
+
+```powershell
+.\scripts\test-backend-docker.ps1 -Suite Mock      # API + database tests using mongomock; excludes the direct Mongo auth check
+.\scripts\test-backend-docker.ps1 -Suite Mongo     # database suite, including tests requiring real MongoDB
+.\scripts\test-backend-docker.ps1 -Suite ApiMongo  # API suite using real MongoDB and schema validators
+```
+
+The default `All` suite runs both real-Mongo database tests and API tests; the
+`Mongo` suite uses `MONGO_TEST_URI`, while `ApiMongo` uses `API_TEST_MONGO_URI`.
+The mock suite does not reset or start MongoDB. For local pytest commands, the
+database tests marked `mongo` skip when no server is reachable, and
+`tests/db/test_mongodb.py` must be excluded unless its Compose connection variables
+are available. See [`scripts/test-backend-docker.ps1`](../../scripts/test-backend-docker.ps1)
+for the runner implementation.
 
 ## Environment variables
 
