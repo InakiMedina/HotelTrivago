@@ -24,6 +24,8 @@ Synthetic data used by the test cases in [`docs/milestones/M3/test-cases.md`](..
   "U-01": { "email": "client1@example.com", "password": "Client1Pass", "role": "user" },
   "U-02": { "email": "client2@example.com", "password": "Client2Pass", "role": "user" },
   "U-03": { "email": "admin@example.com", "password": "AdminPass123", "role": "admin" },
+  "U-04": { "email": "booking1@example.com", "password": "Booking1Pass", "role": "booking_staff" },
+  "U-05": { "email": "cleaning1@example.com", "password": "Cleaning1Pass", "role": "cleaning_staff" },
   "invalid_users": [
     { "email": "userexample.com", "password": "ValidPass123", "reason": "missing @" },
     { "email": "user@", "password": "ValidPass123", "reason": "missing domain" },
@@ -38,18 +40,20 @@ Synthetic data used by the test cases in [`docs/milestones/M3/test-cases.md`](..
 | U-01 | Main client: login/logout, session persistence                          |
 | U-02 | Second client: password reset                                           |
 | U-03 | Admin: employee portal, room CRUD, RBAC                                 |
+| U-04 | Booking staff: check-in, check-out, room assignment, RBAC               |
+| U-05 | Cleaning staff: housekeeping queue, RBAC                                |
 
 ---
 
 ## 3. Rooms
 
-| ID    | Name            | Room type | Amenities               | Price/night |
-| ----- | --------------- | --------- | ----------------------- | ----------- |
-| R-001 | Standard Double | Double    | Wi-Fi                   | 1000        |
-| R-002 | Deluxe Double   | Double    | Wi-Fi, Balcony          | 1500        |
-| R-003 | Junior Suite    | Suite     | Wi-Fi, Minibar          | 2000        |
-| R-004 | Master Suite    | Suite     | Wi-Fi, Balcony, Minibar | 2500        |
-| R-005 | Single          | Single    | Wi-Fi                   | 450         |
+| ID    | Name            | Room type | Amenities               | Price/night | Max guests |
+| ----- | --------------- | --------- | ----------------------- | ----------- | ---------- |
+| R-001 | Standard Double | Double    | Wi-Fi                   | 1000        | 2          |
+| R-002 | Deluxe Double   | Double    | Wi-Fi, Balcony          | 1500        | 4          |
+| R-003 | Junior Suite    | Suite     | Wi-Fi, Minibar          | 2000        | 4          |
+| R-004 | Master Suite    | Suite     | Wi-Fi, Balcony, Minibar | 2500        | 4          |
+| R-005 | Single          | Single    | Wi-Fi                   | 450         | 1          |
 
 - `R-002` has **3 photos** (TC-017).
 

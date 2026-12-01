@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HotelTrivago — Client Portal</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header" data-testid="client-header">
+      <div class="container header-inner">
+        <a href="#rooms" class="brand" data-testid="brand-link">HotelTrivago</a>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#rooms" data-testid="nav-rooms">Rooms</a>
+          <a href="#account" data-testid="nav-account" hidden>My Account</a>
+          <a href="#login" data-testid="nav-login">Log In</a>
+          <a href="#register" data-testid="nav-register">Register</a>
+          <a
+            href="/employee/"
+            class="muted-link"
+            data-testid="nav-employee-portal"
+          >
+            Staff Portal
+          </a>
+        </nav>
+
+        <div class="header-actions">
+          <span class="status-pill" data-testid="backend-status"
+            >API: checking...</span
+          >
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            data-testid="toggle-preview-mode"
+            title="Use local seed data when backend endpoints are not ready yet"
+          >
+            Mode: Live API
+          </button>
+          <span
+            class="user-greeting"
+            data-testid="user-display-name"
+            hidden
+          ></span>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            data-testid="logout-btn"
+            hidden
+          >
+            Log Out
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main
+      class="container main-content"
+      id="app-root"
+      data-testid="client-app"
+    ></main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <small>HotelTrivago Booking Platform — Client Portal</small>
+      </div>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
