@@ -1,0 +1,50 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "title": "settings",
+    "description": "Application settings, one document with _id app (BR-29, BR-34, check-in/out windows). Rates in basis points: 7000 = 70%.",
+    "required": [
+      "_id", "unused_day_refund_rate_bp", "expired_day_refund_rate_bp", "expired_day_rebooking_rate_bp",
+      "dirty_after_days", "check_in_window", "check_out_window", "timezone", "updated_at"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "_id": { "enum": ["app"] },
+      "unused_day_refund_rate_bp": { "bsonType": ["int", "long"], "minimum": 0, "maximum": 10000 },
+      "expired_day_refund_rate_bp": { "bsonType": ["int", "long"], "minimum": 0, "maximum": 10000 },
+      "expired_day_rebooking_rate_bp": {
+        "bsonType": ["int", "long"],
+        "minimum": 0,
+        "maximum": 100000,
+        "description": "Charge multiplier, not a refund: 12000 = 120% of the day rate."
+      },
+      "dirty_after_days": { "bsonType": ["int", "long"], "minimum": 1, "maximum": 365 },
+      "check_in_window": {
+        "bsonType": "object",
+        "required": ["start", "end"],
+        "additionalProperties": false,
+        "properties": {
+          "start": { "bsonType": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+          "end": { "bsonType": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        }
+      },
+      "check_out_window": {
+        "bsonType": "object",
+        "required": ["start", "end"],
+        "additionalProperties": false,
+        "properties": {
+          "start": { "bsonType": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+          "end": { "bsonType": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        }
+      },
+      "timezone": {
+        "bsonType": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "IANA zone that decides what TODAY is (BR-02) and when the windows start."
+      },
+      "updated_at": { "bsonType": "date" },
+      "updated_by": { "bsonType": ["objectId", "null"] }
+    }
+  }
+}
