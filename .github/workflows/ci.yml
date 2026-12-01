@@ -47,6 +47,7 @@ jobs:
       MONGO_USERNAME: ci_admin
       MONGO_PASSWORD: ci_disposable_password
       MONGO_AUTH_SOURCE: admin
+      MONGO_TEST_URI: mongodb://ci_admin:ci_disposable_password@localhost:27017/?authSource=admin
 
     steps:
       - name: Obtener el código
