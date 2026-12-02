@@ -55,6 +55,10 @@ def test_collections_and_counts(seeded_mock_db):
     assert seeded_mock_db.password_reset_tokens.count_documents({}) == 0
     assert seeded_mock_db.sessions.count_documents({}) == 0
     assert seeded_mock_db.payment_cards.count_documents({}) == 2
+    assert seeded_mock_db.settings.count_documents({}) == 2
+    assert seeded_mock_db.role_configs.count_documents({}) == 3
+    for collection in ("reservations", "payments", "work_logs", "payroll_history"):
+        assert seeded_mock_db[collection].count_documents({}) == 0
 
 
 def test_users_match_test_data(seeded_mock_db):
@@ -88,7 +92,8 @@ def test_profile_fields_are_optional(monkeypatch):
         "password": "BarePass123",
         "role": "user",
     }
-    monkeypatch.setattr(seed_module, "_read", lambda name: [entry])
+    data = {"users": [entry], "role_configs": []}
+    monkeypatch.setattr(seed_module, "_read", data.__getitem__)
     (user,) = seed_module.build_users(SEED_TIME, rounds=FAST_ROUNDS)
     assert not set(seed_module.PROFILE_FIELDS) & set(user)
 
@@ -106,6 +111,60 @@ def test_staff_cards_keep_only_safe_data(seeded_mock_db):
         assert len(card["last4"]) == 4 and card["last4"].isdigit()
         assert 1 <= card["exp_month"] <= 12
         assert card["created_at"] == SEED_TIME
+
+
+# staff-and-payroll.md section 1 (MXN per hour); the floors are placeholders
+EXPECTED_ROLES = {
+    "booking_staff": (12000, "automated"),
+    "cleaning_staff": (9000, "automated"),
+    "admin": (20000, "exempt"),
+}
+
+
+def test_role_configs(seeded_mock_db):
+    roles = {role["_id"]: role for role in seeded_mock_db.role_configs.find()}
+    assert set(roles) == set(EXPECTED_ROLES)
+    for role_id, (base, payroll_type) in EXPECTED_ROLES.items():
+        role = roles[role_id]
+        assert role["base_hourly_rate_cents"] == base
+        assert role["payroll_type"] == payroll_type
+        assert 0 < role["min_hourly_rate_cents"] <= base
+
+
+def test_staff_start_at_the_base_salary(seeded_mock_db):
+    # BR-19: a new hire gets the current base salary of the role.
+    staff = {u["email"]: u for u in seeded_mock_db.users.find({"staff": {"$exists": True}})}
+    assert set(staff) == {"booking1@example.com", "cleaning1@example.com"}
+    for user in staff.values():
+        role = seeded_mock_db.role_configs.find_one({"_id": user["role"]})
+        assert user["staff"]["hourly_rate_cents"] == role["base_hourly_rate_cents"]
+        assert user["staff"]["tied_to_base"] is True
+        assert user["staff"]["hired_at"] == SEED_TIME
+        assert user["staff"]["terminated_at"] is None
+        assert user["staff"]["minutes_in_period"] == 0
+        assert set(user["staff"]["metrics"].values()) == {0}
+    assert "staff" not in seeded_mock_db.users.find_one({"role": "admin"})
+
+
+def test_default_settings(seeded_mock_db):
+    # rooms-and-pricing.md 3.5 and 3.6, state-machines.md ST-4
+    settings = seeded_mock_db.settings.find_one({"_id": "app"})
+    assert settings["unused_day_refund_rate_bp"] == 7000
+    assert settings["expired_day_refund_rate_bp"] == 5000
+    assert settings["expired_day_rebooking_rate_bp"] == 12000
+    assert settings["dirty_after_days"] == 10
+    assert settings["check_in_window"] == {"start": "15:00", "end": "22:00"}
+    assert settings["check_out_window"] == {"start": "07:00", "end": "13:00"}
+    assert settings["timezone"] == "America/Mexico_City"
+    assert settings["updated_by"] is None
+    assert seeded_mock_db.settings.find_one({"_id": "hotel"})["non_expired_refund_pct"] == 70
+
+
+def test_load_seed_keeps_changed_settings(seeded_mock_db):
+    # An admin change of the refund rate (BR-29) survives seeding again.
+    seeded_mock_db.settings.update_one({"_id": "app"}, {"$set": {"unused_day_refund_rate_bp": 6000}})
+    load_seed(seeded_mock_db, validators=False, rounds=FAST_ROUNDS)
+    assert seeded_mock_db.settings.find_one({"_id": "app"})["unused_day_refund_rate_bp"] == 6000
 
 
 def test_user_ids_are_fixed(seeded_mock_db):
@@ -244,7 +303,7 @@ def test_indexes_are_created(seeded_mock_db):
 
 def test_load_seed_twice_inserts_nothing_new(seeded_mock_db):
     inserted = load_seed(seeded_mock_db, validators=False, rounds=FAST_ROUNDS)
-    assert inserted == {"users": 0, "room_types": 0, "room_units": 0, "payment_cards": 0}
+    assert set(inserted.values()) == {0}
     assert seeded_mock_db.users.count_documents({}) == 5
 
 
@@ -264,7 +323,14 @@ def test_reset_restores_the_seed(seeded_mock_db):
     seeded_mock_db.room_types.update_one({"_id": "R-001"}, {"$set": {"price_cents": 1}})
     seeded_mock_db.create_collection("leftover")
     inserted = reset_database(seeded_mock_db, validators=False, rounds=FAST_ROUNDS)
-    assert inserted == {"users": 5, "room_types": 5, "room_units": 60, "payment_cards": 2}
+    assert inserted == {
+        "users": 5,
+        "room_types": 5,
+        "room_units": 60,
+        "payment_cards": 2,
+        "settings": 2,
+        "role_configs": 3,
+    }
     assert seeded_mock_db.room_types.find_one({"_id": "R-001"})["price_cents"] == 100000
     assert "leftover" not in seeded_mock_db.list_collection_names()
 

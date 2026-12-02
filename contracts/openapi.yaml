@@ -1,0 +1,3513 @@
+openapi: 3.0.3
+info:
+  title: HotelTrivago API
+  version: 1.0.0
+  description: 'REST API of the HotelTrivago booking platform. Money fields ending in `_cents` are integer MXN cents;
+    the same value without the suffix is in pesos. Stay dates are `YYYY-MM-DD` in the hotel''s time zone (America/Mexico_City
+    by default). Errors always look like `{"error": message, "code": code}`.'
+servers:
+- url: http://localhost:8000
+  description: docker compose
+tags:
+- name: System
+- name: Auth
+- name: Rooms
+- name: Cards
+- name: Reservations
+- name: Front desk
+- name: Staff
+- name: Housekeeping
+- name: 'Admin: rooms'
+- name: 'Admin: staff'
+- name: 'Admin: payroll'
+- name: 'Admin: policies'
+paths:
+  /health:
+    get:
+      tags:
+      - System
+      summary: Liveness probe (no database)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    enum:
+                    - ok
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/auth/register:
+    post:
+      tags:
+      - Auth
+      summary: Create a client account (FR-1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Created and logged in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '409':
+          description: '`email_already_registered` (case-insensitive, BR-07)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/auth/login:
+    post:
+      tags:
+      - Auth
+      summary: Log in (FR-2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: '`invalid_credentials`, identical for unknown email and wrong password (BR-08)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/auth/logout:
+    post:
+      tags:
+      - Auth
+      summary: End the current session
+      security:
+      - bearerAuth: []
+      description: Any logged-in user.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/auth/me:
+    get:
+      tags:
+      - Auth
+      summary: The logged-in user
+      security:
+      - bearerAuth: []
+      description: Any logged-in user.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/auth/password-reset/request:
+    post:
+      tags:
+      - Auth
+      summary: Send a reset link (FR-3)
+      description: The link is valid 10 minutes; a new request invalidates earlier links (BR-06).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetRequest'
+      responses:
+        '200':
+          description: Always the same neutral message (BR-08)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/auth/password-reset/confirm:
+    post:
+      tags:
+      - Auth
+      summary: Set a new password with a single-use token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetConfirm'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '422':
+          description: '`invalid_reset_token` (used, expired, superseded or unknown) or a password rule'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/rooms:
+    get:
+      tags:
+      - Rooms
+      summary: List, search, filter and sort rooms (FR-4 to FR-6)
+      parameters:
+      - name: check_in
+        in: query
+        required: false
+        description: YYYY-MM-DD; any of the four search parameters turns on the availability search
+        schema:
+          type: string
+      - name: check_out
+        in: query
+        required: false
+        description: YYYY-MM-DD, 1 to 30 nights after check-in
+        schema:
+          type: string
+      - name: guests
+        in: query
+        required: false
+        description: 1 to 10
+        schema:
+          type: integer
+      - name: rooms
+        in: query
+        required: false
+        description: 1 to 5; rooms <= guests <= rooms * 4
+        schema:
+          type: integer
+      - name: min_price
+        in: query
+        required: false
+        description: MXN per night, inclusive, 0 <= min <= max
+        schema:
+          type: number
+      - name: max_price
+        in: query
+        required: false
+        description: MXN per night, inclusive
+        schema:
+          type: number
+      - name: room_type
+        in: query
+        required: false
+        description: single, double or suite
+        schema:
+          type: string
+      - name: amenities
+        in: query
+        required: false
+        description: wifi, balcony, minibar; repeat or comma separate; all must match (AND)
+        schema:
+          type: array
+          items:
+            type: string
+      - name: sort
+        in: query
+        required: false
+        description: price_asc (default) or price_desc
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomList'
+        '422':
+          description: '`checkin_required`, `checkout_required`, `checkin_in_past`, `checkout_not_after_checkin`,
+            `stay_too_long`, `guests_out_of_range`, `rooms_out_of_range`, `rooms_exceed_guests`, `rooms_too_few`,
+            `invalid_price_range`, `invalid_sort`, ...'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/rooms/{room_id}:
+    get:
+      tags:
+      - Rooms
+      summary: Room detail (FR-7)
+      parameters:
+      - name: room_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  room:
+                    $ref: '#/components/schemas/Room'
+        '404':
+          description: Unknown or malformed id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/payment-cards:
+    get:
+      tags:
+      - Cards
+      summary: My saved cards
+      security:
+      - bearerAuth: []
+      description: Any logged-in user.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cards:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Card'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+      - Cards
+      summary: Save a card (only the last 4 digits are stored)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CardRequest'
+      security:
+      - bearerAuth: []
+      description: Any logged-in user.
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  card:
+                    $ref: '#/components/schemas/Card'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/payment-cards/{card_id}:
+    delete:
+      tags:
+      - Cards
+      summary: Remove a card
+      parameters:
+      - name: card_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      security:
+      - bearerAuth: []
+      description: Any logged-in user.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '404':
+          description: Not found or not yours
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`card_in_use` by an open reservation'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/reservations:
+    get:
+      tags:
+      - Reservations
+      summary: My reservation history
+      security:
+      - bearerAuth: []
+      description: 'Roles: user'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationList'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+      - Reservations
+      summary: Book virtual rooms
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationRequest'
+      security:
+      - bearerAuth: []
+      description: 'Roles: user'
+      responses:
+        '201':
+          description: Booked; the card is authorized now and charged on check_in - 1 day
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '404':
+          description: '`room_not_found`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`room_unavailable` (10% overbooking cap, BR-10)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/reservations/{reservation_id}:
+    get:
+      tags:
+      - Reservations
+      summary: One of my reservations
+      parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      security:
+      - bearerAuth: []
+      description: 'Roles: user'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '404':
+          description: Not found or not mine
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/reservations/{reservation_id}/cancel:
+    post:
+      tags:
+      - Reservations
+      summary: Cancel before check-in
+      description: 'At least 1 day before check-in: 100% (void or refund). Later: unused days at `non_expired_refund_pct`
+        (70%), expired days at `expired_refund_pct` (50%).
+
+
+        Roles: user'
+      parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '409':
+          description: '`not_cancellable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/reservations/{reservation_id}/change-dates:
+    post:
+      tags:
+      - Reservations
+      summary: Free date change at least 1 day before check-in (BR-31)
+      parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDates'
+      security:
+      - bearerAuth: []
+      description: 'Roles: user'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '409':
+          description: '`date_change_not_allowed` (BR-30) or `room_unavailable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/reservations/{reservation_id}/rebook-expired:
+    post:
+      tags:
+      - Reservations
+      summary: Move an expired day at 120% of its rate (BR-32)
+      description: 'The original day was already paid; the extra 20% is charged now.
+
+
+        Roles: user'
+      parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RebookExpired'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '409':
+          description: '`day_not_expired`, `day_already_booked`, `room_unavailable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/staff/reservations:
+    get:
+      tags:
+      - Front desk
+      summary: All reservations
+      parameters:
+      - name: status
+        in: query
+        required: false
+        description: reserved, checked_in, checked_out, early_departure, evicted, cancelled
+        schema:
+          type: string
+      - name: date
+        in: query
+        required: false
+        description: A stay night, YYYY-MM-DD
+        schema:
+          type: string
+      - name: user_id
+        in: query
+        required: false
+        description: Client id
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      description: 'Roles: booking_staff, admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationList'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/staff/reservations/{reservation_id}:
+    get:
+      tags:
+      - Front desk
+      summary: Reservation with its guest
+      parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      security:
+      - bearerAuth: []
+      description: 'Roles: booking_staff, admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationDetail'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/staff/reservations/{reservation_id}/check-in:
+    post:
+      tags:
+      - Front desk
+      summary: Assign a physical room = check-in (BR-11, BR-26)
+      description: 'Inside the check-in window (default 15:00-22:00). Consumes today''s day (not refundable); days
+        that passed are refunded at the expired percentage. The room must be vacant, clean and in service; a higher
+        tier is allowed only when the booked type has no free room (BR-13).
+
+
+        Roles: booking_staff, admin'
+      parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckIn'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '409':
+          description: '`too_early`, `outside_check_in_window`, `room_not_assignable`, `room_type_mismatch`, `already_checked_in`,
+            `no_valid_virtual_days`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/staff/reservations/{reservation_id}/check-out:
+    post:
+      tags:
+      - Front desk
+      summary: Check out (BR-12)
+      description: 'From 07:00 (configurable). Unused days are refunded at `early_departure_refund_pct` (50%). The
+        room becomes vacant and dirty; it is assignable again only when clean (BR-38).
+
+
+        Roles: booking_staff, admin'
+      parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckOut'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '409':
+          description: '`not_checked_in`, `outside_check_out_window`, `late_checkout_not_applicable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/staff/reservations/{reservation_id}/evict:
+    post:
+      tags:
+      - Front desk
+      summary: Remove a guest (BR-14); unused days are forfeited
+      parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VirtualRoomRef'
+      security:
+      - bearerAuth: []
+      description: 'Roles: booking_staff, admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '409':
+          description: '`not_checked_in`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/staff/reservations/{reservation_id}/switch-room:
+    post:
+      tags:
+      - Front desk
+      summary: Move a guest to another room or category (BR-14)
+      parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SwitchRoom'
+      security:
+      - bearerAuth: []
+      description: 'Roles: booking_staff, admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '409':
+          description: '`not_checked_in`, `room_not_assignable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/staff/reservations/{reservation_id}/extend:
+    post:
+      tags:
+      - Front desk
+      summary: Extend a stay in progress (charged at once)
+      parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Extend'
+      security:
+      - bearerAuth: []
+      description: 'Roles: booking_staff, admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '409':
+          description: '`not_checked_in`, `room_unavailable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/staff/reservations/{reservation_id}/change-dates:
+    post:
+      tags:
+      - Front desk
+      summary: Free date change for a client
+      parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDates'
+      security:
+      - bearerAuth: []
+      description: 'Roles: booking_staff, admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/staff/reservations/{reservation_id}/rebook-expired:
+    post:
+      tags:
+      - Front desk
+      summary: Rebook an expired day for a client
+      parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RebookExpired'
+      security:
+      - bearerAuth: []
+      description: 'Roles: booking_staff, admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEnvelope'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/staff/rooms:
+    get:
+      tags:
+      - Front desk
+      summary: Physical rooms (pick one at check-in)
+      parameters:
+      - name: room_type_id
+        in: query
+        required: false
+        description: R-###
+        schema:
+          type: string
+      - name: assignable
+        in: query
+        required: false
+        description: true = vacant, clean and in service
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      description: 'Roles: booking_staff, admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitList'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/staff/me:
+    get:
+      tags:
+      - Staff
+      summary: My rate, hours, metrics and payouts
+      security:
+      - bearerAuth: []
+      description: 'Roles: booking_staff, cleaning_staff, admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  staff:
+                    $ref: '#/components/schemas/Staff'
+                  payouts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Payout'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/staff/me/hours:
+    post:
+      tags:
+      - Staff
+      summary: Log worked hours
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Hours'
+      security:
+      - bearerAuth: []
+      description: 'Roles: booking_staff, cleaning_staff'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffEnvelope'
+        '422':
+          description: '`invalid_hours`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/housekeeping/rooms:
+    get:
+      tags:
+      - Housekeeping
+      summary: Rooms to clean
+      parameters:
+      - name: status
+        in: query
+        required: false
+        description: needs_cleaning (default), cleaning or all
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      description: 'Roles: booking_staff, cleaning_staff, admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitList'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/housekeeping/rooms/{room_id}/start:
+    post:
+      tags:
+      - Housekeeping
+      summary: Start cleaning (dirty to cleaning)
+      parameters:
+      - name: room_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Room number
+      security:
+      - bearerAuth: []
+      description: 'Roles: cleaning_staff, admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitEnvelope'
+        '409':
+          description: '`invalid_transition`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown room
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/housekeeping/rooms/{room_id}/finish:
+    post:
+      tags:
+      - Housekeeping
+      summary: Finish cleaning
+      description: 'Vacant rooms become clean; an occupied room goes back to dirty (BR-33).
+
+
+        Roles: cleaning_staff, admin'
+      parameters:
+      - name: room_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Room number
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitEnvelope'
+        '409':
+          description: '`invalid_transition`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown room
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/rooms:
+    get:
+      tags:
+      - 'Admin: rooms'
+      summary: Room types with inventory
+      parameters:
+      - name: include_inactive
+        in: query
+        required: false
+        description: true to include deleted types
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rooms:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminRoom'
+                  count:
+                    type: integer
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+      - 'Admin: rooms'
+      summary: Create a room type (FR-14)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomWrite'
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  room:
+                    $ref: '#/components/schemas/AdminRoom'
+        '422':
+          description: '`name_required`, `room_type_required`, `invalid_price` ("Price must be greater than 0"),
+            ...'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/rooms/{room_id}:
+    get:
+      tags:
+      - 'Admin: rooms'
+      summary: One room type
+      parameters:
+      - name: room_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  room:
+                    $ref: '#/components/schemas/AdminRoom'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      tags:
+      - 'Admin: rooms'
+      summary: Replace a room type
+      parameters:
+      - name: room_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomWrite'
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  room:
+                    $ref: '#/components/schemas/AdminRoom'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      tags:
+      - 'Admin: rooms'
+      summary: Change some fields
+      parameters:
+      - name: room_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomWrite'
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  room:
+                    $ref: '#/components/schemas/AdminRoom'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+      - 'Admin: rooms'
+      summary: Delete (logical)
+      parameters:
+      - name: room_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '409':
+          description: '`has_active_reservations`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/rooms/{room_id}/photos:
+    post:
+      tags:
+      - 'Admin: rooms'
+      summary: Upload a photo (JPEG, PNG, WebP)
+      description: 'multipart/form-data with the file in `photo`; served from `/media/<file>`.
+
+
+        Roles: admin'
+      parameters:
+      - name: room_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  photo:
+                    $ref: '#/components/schemas/Photo'
+        '413':
+          description: File too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/rooms/{room_id}/units:
+    post:
+      tags:
+      - 'Admin: rooms'
+      summary: Add physical rooms to a type
+      parameters:
+      - name: room_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddUnits'
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  added:
+                    type: array
+                    items:
+                      type: string
+        '409':
+          description: '`room_number_taken`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/units/{unit_id}:
+    patch:
+      tags:
+      - 'Admin: rooms'
+      summary: Take a room out of service or back
+      parameters:
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OutOfOrder'
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+      - 'Admin: rooms'
+      summary: Remove a vacant room
+      parameters:
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '409':
+          description: '`room_occupied`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/staff:
+    get:
+      tags:
+      - 'Admin: staff'
+      summary: Staff accounts
+      parameters:
+      - name: role
+        in: query
+        required: false
+        description: booking_staff or cleaning_staff
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        description: active or terminated
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffList'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+      - 'Admin: staff'
+      summary: Hire (starts at the role's base rate, BR-19)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HireRequest'
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffEnvelope'
+        '409':
+          description: '`email_already_registered`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/staff/{user_id}:
+    get:
+      tags:
+      - 'Admin: staff'
+      summary: Hours, metrics and payouts of one employee (BR-21)
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffDetail'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+      - 'Admin: staff'
+      summary: 'Fire: terminate the account and end its sessions'
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffEnvelope'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/staff/{user_id}/salary:
+    patch:
+      tags:
+      - 'Admin: staff'
+      summary: Change one hourly rate
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ''
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Salary'
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffEnvelope'
+        '422':
+          description: '`salary_below_minimum`, `invalid_salary`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/role-configs:
+    get:
+      tags:
+      - 'Admin: staff'
+      summary: Base and minimum rate per role
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        role:
+                          type: string
+                        base_hourly_rate:
+                          type: number
+                        min_hourly_rate:
+                          type: number
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/role-configs/{role}:
+    put:
+      tags:
+      - 'Admin: staff'
+      summary: Change a role's base (and minimum) rate
+      description: 'An increase also raises staff still tied to the base; a decrease changes nobody (BR-20, BR-20A).
+
+
+        Roles: admin'
+      parameters:
+      - name: role
+        in: path
+        required: true
+        schema:
+          type: string
+        description: booking_staff or cleaning_staff
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleConfigWrite'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  role:
+                    type: string
+                  base_hourly_rate:
+                    type: number
+                  min_hourly_rate:
+                    type: number
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/payroll:
+    get:
+      tags:
+      - 'Admin: payroll'
+      summary: Latest payouts
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payouts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Payout'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/payroll/run:
+    post:
+      tags:
+      - 'Admin: payroll'
+      summary: Run the simulated payroll (BR-22)
+      description: 'Pays hourly_rate x hours worked in the period for every active employee, then resets the period
+        counter.
+
+
+        Roles: admin'
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payouts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Payout'
+                  total_cents:
+                    type: integer
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/settings:
+    get:
+      tags:
+      - 'Admin: policies'
+      summary: Refund percentages, windows and dirty-room threshold
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsEnvelope'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      tags:
+      - 'Admin: policies'
+      summary: Change any policy (BR-29, BR-34, BR-36)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Settings'
+      security:
+      - bearerAuth: []
+      description: 'Roles: admin'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsEnvelope'
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error (see `code`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/maintenance/run:
+    post:
+      tags:
+      - 'Admin: policies'
+      summary: Run the daily jobs now
+      description: 'Captures due payments, expires or converts days and marks long-vacant rooms dirty. The same
+        logic also runs lazily whenever a reservation or the housekeeping queue is read.
+
+
+        Roles: admin'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reservations_updated:
+                    type: integer
+                  rooms_marked_dirty:
+                    type: integer
+        '401':
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The role may not use this endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected error; the body never contains internals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token from /api/auth/login. It stops working at logout, at expiry or when the account is terminated.
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+      required:
+      - error
+      - code
+      description: Every error uses this shape. `code` is stable and machine readable.
+    Message:
+      type: object
+      properties:
+        message:
+          type: string
+    Phone:
+      type: object
+      properties:
+        country_code:
+          type: string
+          example: '+52'
+        number:
+          type: string
+          example: '5500000001'
+      required:
+      - country_code
+      - number
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        role:
+          enum:
+          - user
+          - booking_staff
+          - cleaning_staff
+          - admin
+        status:
+          enum:
+          - active
+          - terminated
+        first_name:
+          type: string
+          nullable: true
+        last_name:
+          type: string
+          nullable: true
+        phone:
+          $ref: '#/components/schemas/Phone'
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/User'
+    RegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+          minLength: 8
+          maxLength: 64
+          description: At least one letter and one digit (BR-01).
+        first_name:
+          type: string
+        last_name:
+          type: string
+        phone:
+          $ref: '#/components/schemas/Phone'
+      required:
+      - email
+      - password
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required:
+      - email
+      - password
+    ResetRequest:
+      type: object
+      properties:
+        email:
+          type: string
+      required:
+      - email
+    ResetConfirm:
+      type: object
+      properties:
+        token:
+          type: string
+        password:
+          type: string
+      required:
+      - token
+      - password
+    Photo:
+      type: object
+      properties:
+        url:
+          type: string
+        alt:
+          type: string
+      required:
+      - url
+    Room:
+      type: object
+      properties:
+        _id:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        room_type:
+          enum:
+          - single
+          - double
+          - suite
+        description:
+          type: string
+        price_cents:
+          type: integer
+        price:
+          type: number
+          description: MXN per night
+        amenities:
+          type: array
+          items:
+            enum:
+            - wifi
+            - balcony
+            - minibar
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+        max_guests:
+          type: integer
+        bed_configuration:
+          type: string
+        upgrade_rank:
+          type: integer
+        active:
+          type: boolean
+        nights:
+          type: integer
+          description: Only in a dated search.
+        total_cents:
+          type: integer
+        total:
+          type: number
+        rooms_left:
+          type: integer
+          description: Rooms still bookable on every night (10% overbooking cap).
+    RoomList:
+      type: object
+      properties:
+        rooms:
+          type: array
+          items:
+            $ref: '#/components/schemas/Room'
+        count:
+          type: integer
+    RoomWrite:
+      type: object
+      properties:
+        name:
+          type: string
+        room_type:
+          enum:
+          - single
+          - double
+          - suite
+        price_cents:
+          type: integer
+          minimum: 1
+          description: Or send `price` in MXN.
+        description:
+          type: string
+        amenities:
+          type: array
+          items:
+            enum:
+            - wifi
+            - balcony
+            - minibar
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+        max_guests:
+          type: integer
+        bed_configuration:
+          type: string
+        upgrade_rank:
+          type: integer
+      required:
+      - name
+      - room_type
+    AdminRoom:
+      allOf:
+      - $ref: '#/components/schemas/Room'
+      - type: object
+        properties:
+          units:
+            type: integer
+          units_in_service:
+            type: integer
+          max_reservations:
+            type: integer
+    Card:
+      type: object
+      properties:
+        id:
+          type: string
+        holder_name:
+          type: string
+        brand:
+          enum:
+          - visa
+          - mastercard
+          - amex
+        last4:
+          type: string
+        exp_month:
+          type: integer
+        exp_year:
+          type: integer
+    CardRequest:
+      type: object
+      properties:
+        holder_name:
+          type: string
+        card_number:
+          type: string
+          description: Checked and dropped; only the last 4 digits are stored.
+        cvv:
+          type: string
+          description: Checked and dropped, never stored.
+        exp_month:
+          type: integer
+        exp_year:
+          type: integer
+      required:
+      - holder_name
+      - card_number
+      - cvv
+      - exp_month
+      - exp_year
+    BookingItem:
+      type: object
+      properties:
+        room_type_id:
+          type: string
+          example: R-002
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 1
+      required:
+      - room_type_id
+    ReservationRequest:
+      type: object
+      properties:
+        check_in:
+          type: string
+          format: date
+          example: '2026-12-01'
+        check_out:
+          type: string
+          format: date
+          example: '2026-12-01'
+        guests:
+          type: integer
+          minimum: 1
+          maximum: 10
+        rooms:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookingItem'
+        card_id:
+          type: string
+      required:
+      - check_in
+      - check_out
+      - guests
+      - rooms
+      - card_id
+    VirtualRoom:
+      type: object
+      properties:
+        index:
+          type: integer
+        room_type_id:
+          type: string
+        price_cents:
+          type: integer
+        price:
+          type: number
+        state:
+          enum:
+          - reserved
+          - checked_in
+          - checked_out
+          - early_departure
+          - evicted
+          - cancelled
+        virtual_status:
+          enum:
+          - active
+          - partially_converted
+          - expired
+          - converted
+          - cancelled
+        virtual_reserved:
+          type: array
+          items:
+            type: string
+            format: date
+            example: '2026-12-01'
+          description: One entry per reserved day not yet consumed or expired.
+        converted:
+          type: array
+          items:
+            type: string
+            format: date
+            example: '2026-12-01'
+        expired:
+          type: array
+          items:
+            type: string
+            format: date
+            example: '2026-12-01'
+        refunded:
+          type: array
+          items:
+            type: string
+            format: date
+            example: '2026-12-01'
+        forfeited:
+          type: array
+          items:
+            type: string
+            format: date
+            example: '2026-12-01'
+        unit_id:
+          type: string
+          nullable: true
+          description: Physical room number after check-in.
+        checked_in_at:
+          type: string
+          nullable: true
+        checked_out_at:
+          type: string
+          nullable: true
+    Reservation:
+      type: object
+      properties:
+        id:
+          type: string
+        user_id:
+          type: string
+        status:
+          enum:
+          - reserved
+          - checked_in
+          - checked_out
+          - early_departure
+          - evicted
+          - cancelled
+        check_in:
+          type: string
+          format: date
+          example: '2026-12-01'
+        check_out:
+          type: string
+          format: date
+          example: '2026-12-01'
+        nights:
+          type: integer
+        guests:
+          type: integer
+        rooms_count:
+          type: integer
+        virtual_rooms:
+          type: array
+          items:
+            $ref: '#/components/schemas/VirtualRoom'
+        total_cents:
+          type: integer
+        total:
+          type: number
+        paid_cents:
+          type: integer
+        paid:
+          type: number
+        refunded_cents:
+          type: integer
+        refunded:
+          type: number
+        payment_status:
+          enum:
+          - authorized
+          - captured
+          - voided
+        capture_on:
+          type: string
+          format: date
+          example: '2026-12-01'
+          description: The card is charged on `check_in - 1 day` (BR-15).
+        card_id:
+          type: string
+        cancelled_at:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+    ReservationEnvelope:
+      type: object
+      properties:
+        reservation:
+          $ref: '#/components/schemas/Reservation'
+    ReservationList:
+      type: object
+      properties:
+        reservations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reservation'
+    ReservationDetail:
+      type: object
+      properties:
+        reservation:
+          $ref: '#/components/schemas/Reservation'
+        guest:
+          type: object
+          properties:
+            email:
+              type: string
+            first_name:
+              type: string
+            last_name:
+              type: string
+            phone:
+              $ref: '#/components/schemas/Phone'
+    ChangeDates:
+      type: object
+      properties:
+        check_in:
+          type: string
+          format: date
+          example: '2026-12-01'
+        check_out:
+          type: string
+          format: date
+          example: '2026-12-01'
+      required:
+      - check_in
+      - check_out
+      description: Same number of nights.
+    RebookExpired:
+      type: object
+      properties:
+        virtual_room:
+          type: integer
+          default: 0
+        from_date:
+          type: string
+          format: date
+          example: '2026-12-01'
+        to_date:
+          type: string
+          format: date
+          example: '2026-12-01'
+      required:
+      - from_date
+      - to_date
+    CheckIn:
+      type: object
+      properties:
+        room_unit_id:
+          type: string
+          example: '301'
+        virtual_room:
+          type: integer
+          description: Defaults to the first virtual room not checked in.
+      required:
+      - room_unit_id
+    CheckOut:
+      type: object
+      properties:
+        virtual_room:
+          type: integer
+          default: 0
+        charge_extra_night:
+          type: boolean
+          description: Only after the check-out window ended (BR-37).
+    VirtualRoomRef:
+      type: object
+      properties:
+        virtual_room:
+          type: integer
+          default: 0
+    SwitchRoom:
+      type: object
+      properties:
+        virtual_room:
+          type: integer
+          default: 0
+        room_unit_id:
+          type: string
+      required:
+      - room_unit_id
+    Extend:
+      type: object
+      properties:
+        extra_nights:
+          type: integer
+          minimum: 1
+          maximum: 30
+      required:
+      - extra_nights
+    Unit:
+      type: object
+      properties:
+        id:
+          type: string
+        floor:
+          type: integer
+        room_type_id:
+          type: string
+        occupancy:
+          enum:
+          - vacant
+          - occupied
+        cleanliness:
+          enum:
+          - clean
+          - dirty
+          - cleaning
+        status:
+          enum:
+          - available_clean
+          - occupied_dirty
+          - occupied_currently_cleaning
+          - vacant_dirty
+          - currently_cleaning
+          - out_of_order
+        needs_cleaning:
+          type: boolean
+        out_of_order:
+          type: boolean
+        current_booking_id:
+          type: string
+          nullable: true
+    UnitList:
+      type: object
+      properties:
+        rooms:
+          type: array
+          items:
+            $ref: '#/components/schemas/Unit'
+        count:
+          type: integer
+    UnitEnvelope:
+      type: object
+      properties:
+        room:
+          $ref: '#/components/schemas/Unit'
+    Metrics:
+      type: object
+      properties:
+        checkins_completed:
+          type: integer
+        checkouts_completed:
+          type: integer
+        room_assignments_made:
+          type: integer
+        collisions_resolved:
+          type: integer
+        rooms_cleaned:
+          type: integer
+        active_cleaning_tasks:
+          type: integer
+    Staff:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+        status:
+          type: string
+        first_name:
+          type: string
+        last_name:
+          type: string
+        phone:
+          $ref: '#/components/schemas/Phone'
+        hourly_rate_cents:
+          type: integer
+        hourly_rate:
+          type: number
+        tied_to_base:
+          type: boolean
+        hours_worked_in_period:
+          type: number
+        total_lifetime_hours:
+          type: number
+        metrics:
+          $ref: '#/components/schemas/Metrics'
+    HireRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+        role:
+          enum:
+          - booking_staff
+          - cleaning_staff
+        first_name:
+          type: string
+        last_name:
+          type: string
+        phone:
+          $ref: '#/components/schemas/Phone'
+      required:
+      - email
+      - password
+      - role
+    Payout:
+      type: object
+      properties:
+        id:
+          type: string
+        user_id:
+          type: string
+        role:
+          type: string
+        hours_worked:
+          type: number
+        hourly_rate:
+          type: number
+        amount_cents:
+          type: integer
+        amount:
+          type: number
+        status:
+          enum:
+          - paid
+        created_at:
+          type: string
+    StaffEnvelope:
+      type: object
+      properties:
+        staff:
+          $ref: '#/components/schemas/Staff'
+    StaffList:
+      type: object
+      properties:
+        staff:
+          type: array
+          items:
+            $ref: '#/components/schemas/Staff'
+    StaffDetail:
+      type: object
+      properties:
+        staff:
+          $ref: '#/components/schemas/Staff'
+        payouts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Payout'
+    Salary:
+      type: object
+      properties:
+        hourly_rate:
+          type: number
+          description: MXN per hour; not below the role minimum (BR-20B).
+      required:
+      - hourly_rate
+    RoleConfigWrite:
+      type: object
+      properties:
+        base_hourly_rate:
+          type: number
+        min_hourly_rate:
+          type: number
+    Hours:
+      type: object
+      properties:
+        hours:
+          type: number
+          minimum: 0.01
+          maximum: 24
+      required:
+      - hours
+    Settings:
+      type: object
+      properties:
+        non_expired_refund_pct:
+          type: integer
+        expired_refund_pct:
+          type: integer
+        early_departure_refund_pct:
+          type: integer
+        dirty_after_days:
+          type: integer
+        check_in_start:
+          type: string
+          example: '15:00'
+        check_in_end:
+          type: string
+        check_out_start:
+          type: string
+        check_out_end:
+          type: string
+        day_open:
+          type: string
+        day_close:
+          type: string
+    SettingsEnvelope:
+      type: object
+      properties:
+        settings:
+          $ref: '#/components/schemas/Settings'
+    AddUnits:
+      type: object
+      properties:
+        floor:
+          type: integer
+          minimum: 1
+        numbers:
+          type: array
+          items:
+            type: string
+            example: '221'
+      required:
+      - floor
+      - numbers
+    OutOfOrder:
+      type: object
+      properties:
+        out_of_order:
+          type: boolean
+      required:
+      - out_of_order

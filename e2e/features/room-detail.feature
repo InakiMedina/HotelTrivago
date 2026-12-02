@@ -1,4 +1,3 @@
-@wip
 Feature: Room detail
 
   @TC-017

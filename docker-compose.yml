@@ -7,10 +7,10 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Define MONGO_ROOT_USERNAME en .env}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Define MONGO_ROOT_PASSWORD en .env}
-    
+
     volumes:
       - mongodb_data:/data/db
-    
+
     healthcheck:
       test:
         - CMD
@@ -27,10 +27,10 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    
+
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:5000"
-    
+
     environment:
       MONGO_HOST: mongodb
       MONGO_PORT: "27017"
@@ -38,11 +38,14 @@ services:
       MONGO_USERNAME: ${MONGO_ROOT_USERNAME:?Define MONGO_ROOT_USERNAME en .env}
       MONGO_PASSWORD: ${MONGO_ROOT_PASSWORD:?Define MONGO_ROOT_PASSWORD en .env}
       MONGO_AUTH_SOURCE: admin
-    
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-me-0000}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      AUTO_SETUP_DB: "1"
+
     depends_on:
       mongodb:
         condition: service_healthy
-    
+
     healthcheck:
       test:
         - CMD
@@ -53,6 +56,76 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
-    
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
+
+    environment:
+      VITE_PROXY_TARGET: http://backend:5000
+
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5173/client/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # Only runs on demand: docker compose run --rm --build frontend-test
+  frontend-test:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    profiles: ["test"]
+
+    volumes:
+      - ./frontend/src:/app/src:ro
+      - ./frontend/tests:/app/tests:ro
+      - ./frontend/vitest.config.js:/app/vitest.config.js:ro
+      - ./frontend/eslint.config.js:/app/eslint.config.js:ro
+      - ./frontend/vite.config.js:/app/vite.config.js:ro
+
+    command: sh -c "npm run lint && npm run test:coverage && npm run build"
+
+  # Only runs on demand: docker compose run --rm --build e2e
+  e2e:
+    build:
+      context: ./e2e
+      dockerfile: Dockerfile
+
+    profiles: ["e2e"]
+
+    # Shares the frontend network, so the app is on localhost:5173.
+    network_mode: service:frontend
+
+    environment:
+      BASE_URL: http://localhost:5173
+      API_URL: http://backend:5000
+
+    volumes:
+      - ./backend/src/db/seed_data:/backend/src/db/seed_data:ro
+      - ./e2e/playwright-report:/e2e/playwright-report
+
+    depends_on:
+      frontend:
+        condition: service_healthy
+
 volumes:
   mongodb_data:

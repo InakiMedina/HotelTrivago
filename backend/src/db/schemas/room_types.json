@@ -3,7 +3,7 @@
     "bsonType": "object",
     "title": "room_types",
     "description": "Room categories clients search and book (FR-4 to FR-7, FR-14).",
-    "required": ["_id", "name", "room_type", "price_cents", "amenities", "photos", "max_guests", "active", "created_at", "updated_at"],
+    "required": ["_id", "name", "room_type", "price_cents", "amenities", "photos", "active", "created_at", "updated_at"],
     "additionalProperties": false,
     "properties": {
       "_id": { "bsonType": "string", "pattern": "^R-[0-9]{3}$" },
