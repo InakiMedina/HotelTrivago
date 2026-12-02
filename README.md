@@ -53,15 +53,19 @@ FR-8 to FR-13 and FR-15 were descoped (single hotel, static prices, no favorites
 | :---: | :---: |
 | ![Room search and results](docs/images/views/client-results.png) | ![Room detail](docs/images/views/client-room-detail.png) |
 | Room search and results | Room detail |
-| ![Client login](docs/images/views/client-login.png) | ![My account](docs/images/views/client-account.png) |
-| Log in | My account |
+| ![Client login](docs/images/views/client-login.png) | ![Register](docs/images/views/client-register.png) |
+| Log in | Register |
+| ![Reset password](docs/images/views/client-reset-password.png) | ![My account](docs/images/views/client-account.png) |
+| Reset password | My account |
 
 | Employee Portal | |
 | :---: | :---: |
-| ![Room management](docs/images/views/employee-room-management.png) | ![Check-in](docs/images/views/employee-check-in.png) |
-| Room management (admin) | Check-in and room assignment |
-| ![Housekeeping](docs/images/views/employee-housekeeping.png) | ![Staff and payroll](docs/images/views/employee-staff.png) |
-| Housekeeping queue | Staff and payroll |
+| ![Employee login](docs/images/views/employee-login.png) | ![Room management](docs/images/views/employee-room-management.png) |
+| Staff log in | Room management (admin) |
+| ![Check-in](docs/images/views/employee-check-in.png) | ![Housekeeping](docs/images/views/employee-housekeeping.png) |
+| Check-in and room assignment | Housekeeping queue |
+| ![Staff and payroll](docs/images/views/employee-staff.png) | |
+| Staff and payroll | |
 
 ---
 
