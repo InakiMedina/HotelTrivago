@@ -1,4 +1,4 @@
-.PHONY: seed db-reset backend-test backend-lint
+.PHONY: seed db-reset backend-test backend-lint frontend-test frontend-lint frontend-test-docker
 
 # Run from the repository root. Needs `docker compose up -d mongodb backend` first.
 seed:
@@ -13,3 +13,12 @@ backend-test:
 
 backend-lint:
 	cd backend && python -m pylint src
+
+frontend-test:
+	cd frontend && npm run test:coverage
+
+frontend-lint:
+	cd frontend && npm run lint
+
+frontend-test-docker:
+	docker compose run --rm --build frontend-test

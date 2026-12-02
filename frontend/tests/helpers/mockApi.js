@@ -20,7 +20,9 @@ function toSafeUser(user) {
   return safeUser;
 }
 
-export function createMockBackend() {
+export function createMockBackend(config = {}) {
+  const { failRoutes = {}, roomsEnvelope = null } = config;
+
   const users = [
     {
       _id: '000000000000000000000001',
@@ -69,8 +71,7 @@ export function createMockBackend() {
       _id: 'R-001',
       name: 'Standard Double',
       room_type: 'double',
-      description:
-        'A comfortable room with one queen bed for up to two guests.',
+      description: 'A comfortable room with one queen bed for up to two guests.',
       price_cents: 100000,
       amenities: ['wifi'],
       photos: [
@@ -84,8 +85,7 @@ export function createMockBackend() {
       _id: 'R-002',
       name: 'Deluxe Double',
       room_type: 'double',
-      description:
-        'A spacious room with two double beds and a private balcony.',
+      description: 'A spacious room with two double beds and a private balcony.',
       price_cents: 150000,
       amenities: ['wifi', 'balcony'],
       photos: [
@@ -130,8 +130,7 @@ export function createMockBackend() {
       _id: 'R-005',
       name: 'Single',
       room_type: 'single',
-      description:
-        'A compact room with one single bed, ideal for solo travelers.',
+      description: 'A compact room with one single bed, ideal for solo travelers.',
       price_cents: 45000,
       amenities: ['wifi'],
       photos: [{ url: '/images/rooms/r-005-1.jpg', alt: 'Single, photo 1' }],
@@ -143,12 +142,26 @@ export function createMockBackend() {
 
   const reservations = [];
   const checkIns = [];
+  const usedResetTokens = new Set();
 
   const fetchMock = vi.fn(async (rawUrl, options = {}) => {
     const method = (options.method || 'GET').toUpperCase();
     const parsedUrl = new URL(rawUrl, 'http://localhost:5173');
     const pathname = parsedUrl.pathname;
-    const body = options.body ? JSON.parse(options.body) : null;
+    const routeKey = `${method} ${pathname}`;
+
+    if (failRoutes[routeKey]) {
+      const override = failRoutes[routeKey];
+      if (override instanceof Error) {
+        throw override;
+      }
+      return jsonResponse(override.status || 500, override.body || { error: 'Server error' });
+    }
+
+    const body =
+      options.body && typeof options.body === 'string'
+        ? JSON.parse(options.body)
+        : null;
 
     if (method === 'GET' && pathname === '/health') {
       return jsonResponse(200, { status: 'ok' });
@@ -187,6 +200,12 @@ export function createMockBackend() {
         filtered.sort((a, b) => b.price_cents - a.price_cents);
       }
 
+      if (roomsEnvelope === 'rooms') {
+        return jsonResponse(200, { rooms: filtered });
+      }
+      if (roomsEnvelope === 'items') {
+        return jsonResponse(200, { items: filtered });
+      }
       return jsonResponse(200, filtered);
     }
 
@@ -235,6 +254,23 @@ export function createMockBackend() {
     }
 
     if (method === 'POST' && pathname === '/api/auth/logout') {
+      return jsonResponse(200, { ok: true });
+    }
+
+    if (method === 'GET' && pathname === '/api/auth/me') {
+      return jsonResponse(200, { user: toSafeUser(users[0]) });
+    }
+
+    if (method === 'POST' && pathname === '/api/auth/password-reset/request') {
+      return jsonResponse(200, { ok: true });
+    }
+
+    if (method === 'POST' && pathname === '/api/auth/password-reset/confirm') {
+      const token = String(body?.token || '');
+      if (!token || token === 'expired-token' || usedResetTokens.has(token)) {
+        return jsonResponse(400, { error: 'Reset token is invalid or already used' });
+      }
+      usedResetTokens.add(token);
       return jsonResponse(200, { ok: true });
     }
 
