@@ -1,0 +1,20 @@
+[
+  {
+    "_id": "booking_staff",
+    "base_hourly_rate_cents": 12000,
+    "min_hourly_rate_cents": 10000,
+    "payroll_type": "automated"
+  },
+  {
+    "_id": "cleaning_staff",
+    "base_hourly_rate_cents": 9000,
+    "min_hourly_rate_cents": 7500,
+    "payroll_type": "automated"
+  },
+  {
+    "_id": "admin",
+    "base_hourly_rate_cents": 20000,
+    "min_hourly_rate_cents": 17000,
+    "payroll_type": "exempt"
+  }
+]

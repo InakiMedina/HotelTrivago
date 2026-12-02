@@ -1,0 +1,696 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "title": "reservations",
+    "description": "Legacy and beta reservation formats retain virtual rooms for availability and virtual days for owned-night history.",
+    "oneOf": [
+      {
+        "bsonType": "object",
+        "title": "reservations",
+        "description": "A reservation bundles one virtual room per booked room. Each virtual room keeps one entry per reserved day (BR-25, BR-26).",
+        "required": [
+          "_id",
+          "user_id",
+          "status",
+          "check_in",
+          "check_out",
+          "nights",
+          "guests",
+          "rooms_count",
+          "virtual_rooms",
+          "total_cents",
+          "paid_cents",
+          "refunded_cents",
+          "payment_status",
+          "card_id",
+          "capture_on",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "_id": {
+            "bsonType": "objectId"
+          },
+          "user_id": {
+            "bsonType": "objectId"
+          },
+          "status": {
+            "enum": [
+              "reserved",
+              "checked_in",
+              "checked_out",
+              "early_departure",
+              "evicted",
+              "cancelled"
+            ]
+          },
+          "check_in": {
+            "bsonType": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "check_out": {
+            "bsonType": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "nights": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 1,
+            "maximum": 60
+          },
+          "guests": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 1,
+            "maximum": 10
+          },
+          "rooms_count": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 1,
+            "maximum": 5
+          },
+          "virtual_rooms": {
+            "bsonType": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "bsonType": "object",
+              "required": [
+                "index",
+                "room_type_id",
+                "price_cents",
+                "state",
+                "virtual_reserved",
+                "converted",
+                "expired",
+                "refunded",
+                "unit_id"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "index": {
+                  "bsonType": [
+                    "int",
+                    "long"
+                  ],
+                  "minimum": 0
+                },
+                "room_type_id": {
+                  "bsonType": "string",
+                  "pattern": "^R-[0-9]{3}$"
+                },
+                "price_cents": {
+                  "bsonType": [
+                    "int",
+                    "long"
+                  ],
+                  "minimum": 1
+                },
+                "state": {
+                  "enum": [
+                    "reserved",
+                    "checked_in",
+                    "checked_out",
+                    "early_departure",
+                    "evicted",
+                    "cancelled"
+                  ]
+                },
+                "virtual_reserved": {
+                  "bsonType": "array",
+                  "items": {
+                    "bsonType": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                },
+                "converted": {
+                  "bsonType": "array",
+                  "items": {
+                    "bsonType": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                },
+                "expired": {
+                  "bsonType": "array",
+                  "items": {
+                    "bsonType": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                },
+                "refunded": {
+                  "bsonType": "array",
+                  "items": {
+                    "bsonType": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                },
+                "unit_id": {
+                  "bsonType": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "checked_in_at": {
+                  "bsonType": [
+                    "date",
+                    "null"
+                  ]
+                },
+                "checked_out_at": {
+                  "bsonType": [
+                    "date",
+                    "null"
+                  ]
+                },
+                "forfeited": {
+                  "bsonType": "array",
+                  "items": {
+                    "bsonType": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                }
+              }
+            }
+          },
+          "total_cents": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 0
+          },
+          "paid_cents": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 0
+          },
+          "refunded_cents": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 0
+          },
+          "payment_status": {
+            "enum": [
+              "authorized",
+              "captured",
+              "voided"
+            ]
+          },
+          "card_id": {
+            "bsonType": "objectId"
+          },
+          "capture_on": {
+            "bsonType": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "cancelled_at": {
+            "bsonType": [
+              "date",
+              "null"
+            ]
+          },
+          "created_at": {
+            "bsonType": "date"
+          },
+          "updated_at": {
+            "bsonType": "date"
+          },
+          "virtual_days": {
+            "bsonType": "array",
+            "minItems": 1,
+            "maxItems": 150,
+            "description": "One entry per night and per room. The active virtual_reserved array of the docs is the entries with status reserved.",
+            "items": {
+              "bsonType": "object",
+              "required": [
+                "date",
+                "room_type_id",
+                "price_cents",
+                "status"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "date": {
+                  "bsonType": "date"
+                },
+                "room_type_id": {
+                  "bsonType": "string",
+                  "pattern": "^R-[0-9]{3}$"
+                },
+                "price_cents": {
+                  "bsonType": [
+                    "int",
+                    "long"
+                  ],
+                  "minimum": 1
+                },
+                "status": {
+                  "enum": [
+                    "reserved",
+                    "converted",
+                    "expired",
+                    "refunded",
+                    "rebooked",
+                    "forfeited"
+                  ]
+                },
+                "room_unit_id": {
+                  "bsonType": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[0-9]{3,4}$"
+                },
+                "virtual_room_index": {
+                  "bsonType": [
+                    "int",
+                    "long"
+                  ],
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "bsonType": "object",
+        "title": "reservations",
+        "description": "Client reservations of room types (virtual rooms, BR-09, BR-25 to BR-32). Days are never removed: each one changes status, so the history stays.",
+        "required": [
+          "_id",
+          "user_id",
+          "card_id",
+          "items",
+          "guests",
+          "check_in",
+          "check_out",
+          "nights",
+          "total_cents",
+          "status",
+          "late_arrival",
+          "virtual_days",
+          "assignments",
+          "terms_accepted_at",
+          "created_at",
+          "updated_at",
+          "virtual_rooms"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "_id": {
+            "bsonType": "objectId"
+          },
+          "user_id": {
+            "bsonType": "objectId"
+          },
+          "items": {
+            "bsonType": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Room types booked; price_cents is the nightly price frozen at booking time.",
+            "items": {
+              "bsonType": "object",
+              "required": [
+                "room_type_id",
+                "rooms",
+                "price_cents"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "room_type_id": {
+                  "bsonType": "string",
+                  "pattern": "^R-[0-9]{3}$"
+                },
+                "rooms": {
+                  "bsonType": [
+                    "int",
+                    "long"
+                  ],
+                  "minimum": 1,
+                  "maximum": 5
+                },
+                "price_cents": {
+                  "bsonType": [
+                    "int",
+                    "long"
+                  ],
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "guests": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 1,
+            "maximum": 10
+          },
+          "check_in": {
+            "bsonType": "date",
+            "description": "UTC midnight of the hotel calendar date."
+          },
+          "check_out": {
+            "bsonType": "date",
+            "description": "UTC midnight of the hotel calendar date."
+          },
+          "nights": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 1,
+            "maximum": 30
+          },
+          "total_cents": {
+            "bsonType": [
+              "int",
+              "long"
+            ],
+            "minimum": 1
+          },
+          "status": {
+            "enum": [
+              "reserved",
+              "checked_in",
+              "checked_out",
+              "early_departure",
+              "evicted",
+              "cancelled"
+            ]
+          },
+          "late_arrival": {
+            "bsonType": "bool"
+          },
+          "virtual_days": {
+            "bsonType": "array",
+            "minItems": 1,
+            "maxItems": 150,
+            "description": "One entry per night and per room. The active virtual_reserved array of the docs is the entries with status reserved.",
+            "items": {
+              "bsonType": "object",
+              "required": [
+                "date",
+                "room_type_id",
+                "price_cents",
+                "status"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "date": {
+                  "bsonType": "date"
+                },
+                "room_type_id": {
+                  "bsonType": "string",
+                  "pattern": "^R-[0-9]{3}$"
+                },
+                "price_cents": {
+                  "bsonType": [
+                    "int",
+                    "long"
+                  ],
+                  "minimum": 1
+                },
+                "status": {
+                  "enum": [
+                    "reserved",
+                    "converted",
+                    "expired",
+                    "refunded",
+                    "rebooked",
+                    "forfeited"
+                  ]
+                },
+                "room_unit_id": {
+                  "bsonType": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[0-9]{3,4}$"
+                },
+                "virtual_room_index": {
+                  "bsonType": [
+                    "int",
+                    "long"
+                  ],
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "assignments": {
+            "bsonType": "array",
+            "description": "Physical rooms given at check-in, room switches and collision upgrades.",
+            "items": {
+              "bsonType": "object",
+              "required": [
+                "room_unit_id",
+                "room_type_id",
+                "from",
+                "to",
+                "upgraded"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "room_unit_id": {
+                  "bsonType": "string",
+                  "pattern": "^[0-9]{3,4}$"
+                },
+                "room_type_id": {
+                  "bsonType": "string",
+                  "pattern": "^R-[0-9]{3}$"
+                },
+                "from": {
+                  "bsonType": "date"
+                },
+                "to": {
+                  "bsonType": "date"
+                },
+                "upgraded": {
+                  "bsonType": "bool"
+                }
+              }
+            }
+          },
+          "terms_accepted_at": {
+            "bsonType": "date",
+            "description": "When the client accepted the payment and cancellation terms."
+          },
+          "checked_in_at": {
+            "bsonType": [
+              "date",
+              "null"
+            ]
+          },
+          "checked_out_at": {
+            "bsonType": [
+              "date",
+              "null"
+            ]
+          },
+          "cancelled_at": {
+            "bsonType": [
+              "date",
+              "null"
+            ]
+          },
+          "created_at": {
+            "bsonType": "date"
+          },
+          "updated_at": {
+            "bsonType": "date"
+          },
+          "card_id": {
+            "bsonType": "objectId",
+            "description": "Card registered when booking (BR-15)."
+          },
+          "virtual_rooms": {
+            "bsonType": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "bsonType": "object",
+              "required": [
+                "index",
+                "room_type_id",
+                "price_cents",
+                "state",
+                "virtual_reserved",
+                "converted",
+                "expired",
+                "refunded",
+                "unit_id"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "index": {
+                  "bsonType": [
+                    "int",
+                    "long"
+                  ],
+                  "minimum": 0
+                },
+                "room_type_id": {
+                  "bsonType": "string",
+                  "pattern": "^R-[0-9]{3}$"
+                },
+                "price_cents": {
+                  "bsonType": [
+                    "int",
+                    "long"
+                  ],
+                  "minimum": 1
+                },
+                "state": {
+                  "enum": [
+                    "reserved",
+                    "checked_in",
+                    "checked_out",
+                    "early_departure",
+                    "evicted",
+                    "cancelled"
+                  ]
+                },
+                "virtual_reserved": {
+                  "bsonType": "array",
+                  "items": {
+                    "bsonType": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                },
+                "converted": {
+                  "bsonType": "array",
+                  "items": {
+                    "bsonType": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                },
+                "expired": {
+                  "bsonType": "array",
+                  "items": {
+                    "bsonType": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                },
+                "refunded": {
+                  "bsonType": "array",
+                  "items": {
+                    "bsonType": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                },
+                "unit_id": {
+                  "bsonType": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "checked_in_at": {
+                  "bsonType": [
+                    "date",
+                    "null"
+                  ]
+                },
+                "checked_out_at": {
+                  "bsonType": [
+                    "date",
+                    "null"
+                  ]
+                },
+                "forfeited": {
+                  "bsonType": "array",
+                  "items": {
+                    "bsonType": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "anyOf": [
+          {
+            "properties": {
+              "status": {
+                "enum": [
+                  "reserved"
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "status": {
+                "enum": [
+                  "cancelled"
+                ]
+              },
+              "cancelled_at": {
+                "bsonType": "date"
+              }
+            },
+            "required": [
+              "cancelled_at"
+            ]
+          },
+          {
+            "properties": {
+              "status": {
+                "enum": [
+                  "checked_in"
+                ]
+              },
+              "checked_in_at": {
+                "bsonType": "date"
+              }
+            },
+            "required": [
+              "checked_in_at"
+            ]
+          },
+          {
+            "properties": {
+              "status": {
+                "enum": [
+                  "checked_out",
+                  "early_departure",
+                  "evicted"
+                ]
+              },
+              "checked_in_at": {
+                "bsonType": "date"
+              },
+              "checked_out_at": {
+                "bsonType": "date"
+              }
+            },
+            "required": [
+              "checked_in_at",
+              "checked_out_at"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "$expr": {
+    "$gt": [
+      "$check_out",
+      "$check_in"
+    ]
+  }
+}
