@@ -1,8 +1,6 @@
 Feature: Room detail
 
-  # Known defect: the API returns {"room": {...}} (contracts/openapi.yaml), but the
-  # frontend reads the room at the top level, so the page shows no name or photos.
-  @TC-017 @fail
+  @TC-017
   Scenario: Open an existing room
     When I open the detail page of room "R-002"
     Then I see 3 photos
