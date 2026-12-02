@@ -19,7 +19,8 @@ export default defineConfig({
   },
   projects: [{ name: 'firefox', use: { ...devices['Desktop Firefox'] } }],
   // Starts the Vite frontend unless one is already running on :5173.
-  webServer: {
+  // With BASE_URL set (e.g. in Docker) the frontend is already up.
+  webServer: process.env.BASE_URL ? undefined : {
     command: 'npm run dev',
     cwd: fileURLToPath(new URL('../frontend', import.meta.url)),
     url: 'http://localhost:5173/client/',
