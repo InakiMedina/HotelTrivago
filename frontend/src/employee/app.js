@@ -1,11 +1,20 @@
 import {
-  apiRequest,
   checkHealth,
   createRoomType,
   deleteRoomType,
+  fetchAdminStaff,
+  fetchHousekeepingRooms,
+  fetchPayrollHistory,
   fetchRooms,
+  fetchStaffReservations,
+  fetchStaffRooms,
+  finishHousekeepingRoom,
   login,
   logout,
+  runPayroll,
+  staffCheckIn,
+  staffCheckOut,
+  startHousekeepingRoom,
   updateRoomType,
 } from '../shared/api.js';
 import {
@@ -301,6 +310,8 @@ function syncHeader(activeRoute) {
 
   Object.entries(navLinks).forEach(([section, linkEl]) => {
     if (!linkEl) return;
+    const allowed = loggedIn && hasRole(user, SECTION_ROLES[section]);
+    linkEl.hidden = !allowed;
     linkEl.classList.toggle('active', activeRoute === section);
   });
 
@@ -432,7 +443,7 @@ function renderAccessDeniedView(sectionName, user) {
 
 function getNextRoomId(rooms) {
   const nums = rooms
-    .map((r) => Number(String(r._id || '').replace(/^R-/i, '')))
+    .map((r) => Number(String(r._id || r.id || '').replace(/^R-/i, '')))
     .filter((n) => !Number.isNaN(n));
   const next = (nums.length ? Math.max(...nums) : 0) + 1;
   return `R-${String(next).padStart(3, '0')}`;
@@ -527,7 +538,7 @@ async function renderRoomManagementView() {
                 : ''
             }
             <button type="submit" class="btn btn-primary" data-testid="rm-submit-btn">
-              ${editingRoom ? `Save Changes (${escapeHtml(editingRoom._id)})` : 'Create Room Category'}
+              ${editingRoom ? `Save Changes (${escapeHtml(editingRoom._id || editingRoom.id)})` : 'Create Room Category'}
             </button>
           </div>
         </div>
@@ -714,8 +725,30 @@ function getCleanlinessBadgeClass(cleanliness) {
   return 'badge-dirty';
 }
 
-function renderCheckInView() {
-  const units = state.seedUnits;
+function getUnitId(unit) {
+  return unit._id || unit.id || '';
+}
+
+async function renderCheckInView() {
+  let units = state.seedUnits;
+  let reservations = [];
+  let loadError = '';
+
+  if (!state.previewMode) {
+    try {
+      const [roomsData, resData] = await Promise.all([
+        fetchStaffRooms(),
+        fetchStaffReservations(),
+      ]);
+      units = Array.isArray(roomsData) ? roomsData : roomsData?.rooms || [];
+      reservations = Array.isArray(resData)
+        ? resData
+        : resData?.reservations || [];
+    } catch (err) {
+      units = [];
+      loadError = err.message;
+    }
+  }
 
   appRoot.innerHTML = `
     <section class="card" data-testid="check-in-view">
@@ -725,31 +758,27 @@ function renderCheckInView() {
         A physical room is assignable only when <strong>vacant</strong> and <strong>clean</strong> (BR-38).
       </p>
 
-      ${
-        !state.previewMode
-          ? `<div class="alert alert-info">Phase 2 check-in endpoints are not connected yet. Switch to <strong>Mode: Seed Preview</strong> to test BR-38 room assignment rules locally.</div>`
-          : ''
-      }
-
+      ${loadError ? `<div class="alert alert-error" data-testid="checkin-load-error">${escapeHtml(loadError)}</div>` : ''}
       <div data-testid="checkin-error" class="alert alert-error" hidden></div>
       <div data-testid="checkin-success" class="alert alert-success" hidden></div>
 
       <form id="assign-room-form" class="form-grid" novalidate data-testid="assign-room-form">
         <div class="field">
-          <label for="ci-guest">Guest / Reservation ID</label>
-          <input id="ci-guest" name="guest_name" type="text" placeholder="e.g. Client One" data-testid="ci-input-guest" />
+          <label for="ci-guest">Reservation ID / Guest</label>
+          <input id="ci-guest" name="guest_name" type="text" placeholder="e.g. RES-001" data-testid="ci-input-guest" />
         </div>
         <div class="field">
           <label for="ci-unit">Physical Room Number</label>
           <select id="ci-unit" name="unit_id" data-testid="ci-select-unit">
             ${units
-              .map(
-                (u) => `
-              <option value="${escapeHtml(u._id)}">
-                Room ${escapeHtml(u._id)} (${escapeHtml(u.room_type_id)} — ${escapeHtml(u.occupancy)} / ${escapeHtml(u.cleanliness)})
+              .map((u) => {
+                const uid = escapeHtml(getUnitId(u));
+                return `
+              <option value="${uid}">
+                Room ${uid} (${escapeHtml(u.room_type_id)} — ${escapeHtml(u.occupancy)} / ${escapeHtml(u.cleanliness)})
               </option>
-            `
-              )
+            `;
+              })
               .join('')}
           </select>
         </div>
@@ -771,16 +800,29 @@ function renderCheckInView() {
               <th>Occupancy</th>
               <th>Cleanliness</th>
               <th>Assignable</th>
-              <th>Current Guest</th>
+              <th>Current Guest / Reservation</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody>
-            ${units
-              .map((u) => {
-                const assignable = isRoomAssignable(u);
-                const id = escapeHtml(u._id);
-                return `
+            ${
+              units.length === 0
+                ? '<tr><td colspan="8" class="muted">No physical room units loaded.</td></tr>'
+                : units
+                    .map((u) => {
+                      const assignable = isRoomAssignable(u);
+                      const id = escapeHtml(getUnitId(u));
+                      const activeRes = reservations.find(
+                        (r) =>
+                          r.status === 'checked_in' &&
+                          (r.room_unit_id === id ||
+                            r.room_id === id ||
+                            (r.room_units || []).includes(id))
+                      );
+                      const resId = activeRes
+                        ? escapeHtml(activeRes.id || activeRes._id)
+                        : '';
+                      return `
                   <tr data-testid="unit-row-${id}">
                     <td><strong>${id}</strong></td>
                     <td>${escapeHtml(u.floor)}</td>
@@ -788,18 +830,19 @@ function renderCheckInView() {
                     <td>${escapeHtml(u.occupancy)}</td>
                     <td><span class="badge ${getCleanlinessBadgeClass(u.cleanliness)}">${escapeHtml(u.cleanliness)}</span></td>
                     <td>${assignable ? 'Yes' : 'No'}</td>
-                    <td>${escapeHtml(u.guest_name || '—')}</td>
+                    <td>${escapeHtml(u.guest_name || resId || '—')}</td>
                     <td>
                       ${
                         u.occupancy === 'occupied'
-                          ? `<button type="button" class="btn btn-secondary btn-sm" data-checkout-unit="${id}" data-testid="checkout-btn-${id}">Check Out</button>`
+                          ? `<button type="button" class="btn btn-secondary btn-sm" data-checkout-unit="${id}" data-reservation-id="${resId}" data-testid="checkout-btn-${id}">Check Out</button>`
                           : '<span class="muted">—</span>'
                       }
                     </td>
                   </tr>
                 `;
-              })
-              .join('')}
+                    })
+                    .join('')
+            }
           </tbody>
         </table>
       </div>
@@ -817,11 +860,11 @@ function renderCheckInView() {
       successBox.hidden = true;
 
       const fd = new FormData(event.target);
-      const guestName = String(fd.get('guest_name') || '').trim();
+      const reservationOrGuest = String(fd.get('guest_name') || '').trim();
       const unitId = String(fd.get('unit_id') || '');
-      const unit = state.seedUnits.find((u) => u._id === unitId);
+      const unit = units.find((u) => getUnitId(u) === unitId);
 
-      if (!guestName) {
+      if (!reservationOrGuest) {
         errorBox.textContent = 'Guest name or reservation ID is required.';
         errorBox.hidden = false;
         return;
@@ -832,7 +875,7 @@ function renderCheckInView() {
         return;
       }
       if (!isRoomAssignable(unit)) {
-        errorBox.textContent = `Assignment rejected: room ${unit._id} is ${unit.occupancy} and ${unit.cleanliness}. Room must be vacant and clean (BR-38).`;
+        errorBox.textContent = `Assignment rejected: room ${getUnitId(unit)} is ${unit.occupancy} and ${unit.cleanliness}. Room must be vacant and clean (BR-38).`;
         errorBox.hidden = false;
         return;
       }
@@ -840,23 +883,27 @@ function renderCheckInView() {
       if (state.previewMode) {
         unit.occupancy = 'occupied';
         unit.cleanliness = 'dirty';
-        unit.guest_name = guestName;
-        renderCheckInView();
+        unit.guest_name = reservationOrGuest;
+        await renderCheckInView();
         const updatedSuccess = document.querySelector(
           '[data-testid="checkin-success"]'
         );
-        updatedSuccess.textContent = `Room ${unit._id} assigned to ${guestName}. Occupied room transitioned to dirty (BR-33).`;
+        updatedSuccess.textContent = `Room ${getUnitId(unit)} assigned to ${reservationOrGuest}. Occupied room transitioned to dirty (BR-33).`;
         updatedSuccess.hidden = false;
         return;
       }
 
       try {
-        await apiRequest('/api/check-in', {
-          method: 'POST',
-          body: { room_unit_id: unitId, guest_name: guestName },
+        await staffCheckIn(reservationOrGuest, {
+          room_id: unitId,
+          room_unit_id: unitId,
         });
-        successBox.textContent = `Room ${unitId} assigned successfully.`;
-        successBox.hidden = false;
+        await renderCheckInView();
+        const updatedSuccess = document.querySelector(
+          '[data-testid="checkin-success"]'
+        );
+        updatedSuccess.textContent = `Room ${unitId} assigned successfully.`;
+        updatedSuccess.hidden = false;
       } catch (err) {
         errorBox.textContent = err.message;
         errorBox.hidden = false;
@@ -864,26 +911,66 @@ function renderCheckInView() {
     });
 
   document.querySelectorAll('[data-checkout-unit]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const unitId = btn.dataset.checkoutUnit;
-      const unit = state.seedUnits.find((u) => u._id === unitId);
-      if (!unit) return;
-      unit.occupancy = 'vacant';
-      unit.guest_name = '';
-      if (unit.cleanliness !== 'cleaning') {
-        unit.cleanliness = 'dirty';
+      const reservationId = btn.dataset.reservationId;
+      errorBox.hidden = true;
+
+      if (state.previewMode) {
+        const unit = state.seedUnits.find((u) => u._id === unitId);
+        if (!unit) return;
+        unit.occupancy = 'vacant';
+        unit.guest_name = '';
+        if (unit.cleanliness !== 'cleaning') {
+          unit.cleanliness = 'dirty';
+        }
+        await renderCheckInView();
+        return;
       }
-      renderCheckInView();
+
+      if (!reservationId) {
+        errorBox.textContent = `No active reservation linked to room ${unitId}.`;
+        errorBox.hidden = false;
+        return;
+      }
+
+      try {
+        await staffCheckOut(reservationId, {
+          room_id: unitId,
+          room_unit_id: unitId,
+        });
+        await renderCheckInView();
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.hidden = false;
+      }
     });
   });
 }
 
-function renderHousekeepingView(user) {
+async function renderHousekeepingView(user) {
   const canUpdate = hasRole(user, ['cleaning_staff', 'admin']);
-  const visibleUnits =
-    state.housekeepingFilter === 'needs_cleaning'
-      ? state.seedUnits.filter((u) => u.cleanliness !== 'clean')
-      : state.seedUnits;
+  let visibleUnits = [];
+  let loadError = '';
+
+  if (state.previewMode) {
+    if (state.housekeepingFilter === 'needs_cleaning') {
+      visibleUnits = state.seedUnits.filter((u) => u.cleanliness === 'dirty');
+    } else if (state.housekeepingFilter === 'cleaning') {
+      visibleUnits = state.seedUnits.filter(
+        (u) => u.cleanliness === 'cleaning'
+      );
+    } else {
+      visibleUnits = state.seedUnits;
+    }
+  } else {
+    try {
+      const data = await fetchHousekeepingRooms(state.housekeepingFilter);
+      visibleUnits = Array.isArray(data) ? data : data?.rooms || [];
+    } catch (err) {
+      loadError = err.message;
+    }
+  }
 
   appRoot.innerHTML = `
     <section class="card" data-testid="housekeeping-view">
@@ -905,6 +992,14 @@ function renderHousekeepingView(user) {
           </button>
           <button
             type="button"
+            class="btn btn-sm ${state.housekeepingFilter === 'cleaning' ? 'btn-primary' : 'btn-secondary'}"
+            id="hk-filter-cleaning"
+            data-testid="hk-filter-cleaning"
+          >
+            In Progress
+          </button>
+          <button
+            type="button"
             class="btn btn-sm ${state.housekeepingFilter === 'all' ? 'btn-primary' : 'btn-secondary'}"
             id="hk-filter-all"
             data-testid="hk-filter-all"
@@ -913,6 +1008,9 @@ function renderHousekeepingView(user) {
           </button>
         </div>
       </div>
+
+      ${loadError ? `<div class="alert alert-error" data-testid="hk-error">${escapeHtml(loadError)}</div>` : ''}
+      <div data-testid="hk-action-error" class="alert alert-error" hidden></div>
 
       ${
         !canUpdate
@@ -934,10 +1032,10 @@ function renderHousekeepingView(user) {
           <tbody>
             ${
               visibleUnits.length === 0
-                ? '<tr><td colspan="5" class="muted">All rooms are currently clean.</td></tr>'
+                ? '<tr><td colspan="5" class="muted">No rooms in this housekeeping view.</td></tr>'
                 : visibleUnits
                     .map((u) => {
-                      const id = escapeHtml(u._id);
+                      const id = escapeHtml(getUnitId(u));
                       return `
                         <tr data-testid="hk-row-${id}">
                           <td><strong>${id}</strong></td>
@@ -990,6 +1088,13 @@ function renderHousekeepingView(user) {
     renderHousekeepingView(user);
   });
 
+  document
+    .getElementById('hk-filter-cleaning')
+    .addEventListener('click', () => {
+      state.housekeepingFilter = 'cleaning';
+      renderHousekeepingView(user);
+    });
+
   document.getElementById('hk-filter-all').addEventListener('click', () => {
     state.housekeepingFilter = 'all';
     renderHousekeepingView(user);
@@ -997,28 +1102,78 @@ function renderHousekeepingView(user) {
 
   if (!canUpdate) return;
 
+  const actionError = document.querySelector('[data-testid="hk-action-error"]');
   document.querySelectorAll('[data-hk-action]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const unit = state.seedUnits.find((u) => u._id === btn.dataset.unit);
-      if (!unit) return;
-      if (btn.dataset.hkAction === 'start') {
-        unit.cleanliness = 'cleaning';
-      } else if (btn.dataset.hkAction === 'finish') {
-        unit.cleanliness = unit.occupancy === 'occupied' ? 'dirty' : 'clean';
+    btn.addEventListener('click', async () => {
+      actionError.hidden = true;
+      const unitId = btn.dataset.unit;
+
+      if (state.previewMode) {
+        const unit = state.seedUnits.find((u) => u._id === unitId);
+        if (!unit) return;
+        if (btn.dataset.hkAction === 'start') {
+          unit.cleanliness = 'cleaning';
+        } else if (btn.dataset.hkAction === 'finish') {
+          unit.cleanliness = unit.occupancy === 'occupied' ? 'dirty' : 'clean';
+        }
+        await renderHousekeepingView(user);
+        return;
       }
-      renderHousekeepingView(user);
+
+      try {
+        if (btn.dataset.hkAction === 'start') {
+          await startHousekeepingRoom(unitId);
+        } else {
+          await finishHousekeepingRoom(unitId);
+        }
+        await renderHousekeepingView(user);
+      } catch (err) {
+        actionError.textContent = err.message;
+        actionError.hidden = false;
+      }
     });
   });
 }
 
-function renderStaffView() {
+async function renderStaffView() {
+  let staffList = state.seedStaff;
+  let payouts = [];
+  let loadError = '';
+
+  if (!state.previewMode) {
+    try {
+      const [staffData, payrollData] = await Promise.all([
+        fetchAdminStaff(),
+        fetchPayrollHistory(),
+      ]);
+      staffList = Array.isArray(staffData) ? staffData : staffData?.staff || [];
+      payouts = Array.isArray(payrollData)
+        ? payrollData
+        : payrollData?.payouts || [];
+    } catch (err) {
+      staffList = [];
+      loadError = err.message;
+    }
+  }
+
   appRoot.innerHTML = `
     <section class="card" data-testid="staff-view">
-      <h1>Staff &amp; Payroll Oversight</h1>
-      <p class="muted">
-        Default base rates: Booking Staff $120 MXN/hr &middot; Cleaning Staff $90 MXN/hr.
-        Full HR and automated payroll endpoints connect in Phase 2.
-      </p>
+      <div class="row-between">
+        <div>
+          <h1>Staff &amp; Payroll Oversight</h1>
+          <p class="muted">
+            Default base rates: Booking Staff $120 MXN/hr &middot; Cleaning Staff $90 MXN/hr.
+            Payroll records loaded: <strong data-testid="payroll-count">${payouts.length}</strong>.
+          </p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-testid="run-payroll-btn">
+          Run Payroll
+        </button>
+      </div>
+
+      ${loadError ? `<div class="alert alert-error" data-testid="staff-load-error">${escapeHtml(loadError)}</div>` : ''}
+      <div data-testid="payroll-error" class="alert alert-error" hidden></div>
+      <div data-testid="payroll-success" class="alert alert-success" hidden></div>
 
       <div class="table-wrap">
         <table data-testid="staff-table">
@@ -1034,29 +1189,76 @@ function renderStaffView() {
             </tr>
           </thead>
           <tbody>
-            ${state.seedStaff
-              .map(
-                (member) => `
+            ${
+              staffList.length === 0
+                ? '<tr><td colspan="7" class="muted">No staff accounts loaded.</td></tr>'
+                : staffList
+                    .map((member) => {
+                      const rate =
+                        member.hourly_rate ??
+                        (typeof member.hourly_rate_cents === 'number'
+                          ? member.hourly_rate_cents / 100
+                          : 0);
+                      const hours = member.hours_worked ?? 0;
+                      const displayName =
+                        member.name || getDisplayName(member) || member.email;
+                      const metricText = member.metric_label
+                        ? `${member.metric_label}: ${member.metric_value ?? 0}`
+                        : `Tasks: ${member.tasks_completed ?? member.metric_value ?? 0}`;
+                      return `
               <tr>
                 <td>
-                  <strong>${escapeHtml(member.name)}</strong><br />
+                  <strong>${escapeHtml(displayName)}</strong><br />
                   <span class="muted">${escapeHtml(member.email)}</span>
                 </td>
                 <td>${escapeHtml(getRoleLabel(member.role))}</td>
-                <td>$${escapeHtml(member.hourly_rate)} MXN/hr</td>
-                <td>${escapeHtml(member.hours_worked)} hrs</td>
-                <td>${escapeHtml(member.metric_label)}: ${escapeHtml(member.metric_value)}</td>
-                <td><strong>$${escapeHtml(member.hourly_rate * member.hours_worked)} MXN</strong></td>
-                <td><span class="badge badge-clean">${escapeHtml(member.status)}</span></td>
+                <td>$${escapeHtml(rate)} MXN/hr</td>
+                <td>${escapeHtml(hours)} hrs</td>
+                <td>${escapeHtml(metricText)}</td>
+                <td><strong>$${escapeHtml(rate * hours)} MXN</strong></td>
+                <td><span class="badge badge-clean">${escapeHtml(member.status || 'active')}</span></td>
               </tr>
-            `
-              )
-              .join('')}
+            `;
+                    })
+                    .join('')
+            }
           </tbody>
         </table>
       </div>
     </section>
   `;
+
+  const payrollBtn = document.querySelector('[data-testid="run-payroll-btn"]');
+  const payrollError = document.querySelector('[data-testid="payroll-error"]');
+  const payrollSuccess = document.querySelector(
+    '[data-testid="payroll-success"]'
+  );
+
+  payrollBtn.addEventListener('click', async () => {
+    payrollError.hidden = true;
+    payrollSuccess.hidden = true;
+
+    if (state.previewMode) {
+      payrollSuccess.textContent = 'Preview mode: simulated payroll completed.';
+      payrollSuccess.hidden = false;
+      return;
+    }
+
+    try {
+      const res = await runPayroll();
+      const totalPesos =
+        typeof res?.total_cents === 'number' ? res.total_cents / 100 : 0;
+      await renderStaffView();
+      const updatedSuccess = document.querySelector(
+        '[data-testid="payroll-success"]'
+      );
+      updatedSuccess.textContent = `Payroll executed successfully ($${totalPesos} MXN total).`;
+      updatedSuccess.hidden = false;
+    } catch (err) {
+      payrollError.textContent = err.message;
+      payrollError.hidden = false;
+    }
+  });
 }
 
 async function router() {
@@ -1097,11 +1299,11 @@ async function router() {
   if (targetSection === 'room-management') {
     await renderRoomManagementView();
   } else if (targetSection === 'check-in') {
-    renderCheckInView();
+    await renderCheckInView();
   } else if (targetSection === 'housekeeping') {
-    renderHousekeepingView(user);
+    await renderHousekeepingView(user);
   } else if (targetSection === 'staff') {
-    renderStaffView();
+    await renderStaffView();
   }
 }
 
