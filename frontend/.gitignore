@@ -1,6 +1,5 @@
-@"
 node_modules/
 dist/
+coverage/
 .vite/
 *.local
-"@ | Set-Content -Path .gitignore -Encoding UTF8
