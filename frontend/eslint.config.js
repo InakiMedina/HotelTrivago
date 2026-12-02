@@ -32,6 +32,8 @@ export default [
         document: 'readonly',
         localStorage: 'readonly',
         URL: 'readonly',
+        URLSearchParams: 'readonly',
+        FormData: 'readonly',
         Event: 'readonly',
         HashChangeEvent: 'readonly',
         setTimeout: 'readonly',

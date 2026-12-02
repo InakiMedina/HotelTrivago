@@ -32,8 +32,22 @@ describe('Employee Portal — Happy Path Mock Tests', () => {
     cleanupPortal();
   });
 
-  test('Booking Staff (booking_staff): logs in, assigns vacant/clean room 201, and views housekeeping', async () => {
+  test('Booking Staff (booking_staff): sees only allowed tabs, assigns room 201, and views housekeeping', async () => {
     await mountPortal('employee', '#login');
+
+    expect(
+      document.querySelector('[data-testid="nav-room-management"]').hidden
+    ).toBe(true);
+    expect(document.querySelector('[data-testid="nav-check-in"]').hidden).toBe(
+      true
+    );
+    expect(
+      document.querySelector('[data-testid="nav-housekeeping"]').hidden
+    ).toBe(true);
+    expect(document.querySelector('[data-testid="nav-staff"]').hidden).toBe(
+      true
+    );
+
     await loginEmployee('booking1@example.com', 'Booking1Pass');
 
     await waitFor(() => {
@@ -41,14 +55,24 @@ describe('Employee Portal — Happy Path Mock Tests', () => {
         document.querySelector('[data-testid="check-in-view"]')
       ).not.toBeNull();
       expect(
-        document.querySelector('[data-testid="employee-user-badge"]')
-          .textContent
+        document.querySelector('[data-testid="employee-user-badge"]').textContent
       ).toContain('Booking Staff');
     });
 
-    // Assign room 201 (vacant + clean)
-    document.querySelector('[data-testid="ci-input-guest"]').value =
-      'Client One';
+    expect(
+      document.querySelector('[data-testid="nav-room-management"]').hidden
+    ).toBe(true);
+    expect(document.querySelector('[data-testid="nav-check-in"]').hidden).toBe(
+      false
+    );
+    expect(
+      document.querySelector('[data-testid="nav-housekeeping"]').hidden
+    ).toBe(false);
+    expect(document.querySelector('[data-testid="nav-staff"]').hidden).toBe(
+      true
+    );
+
+    document.querySelector('[data-testid="ci-input-guest"]').value = 'RES-001';
     document.querySelector('[data-testid="ci-select-unit"]').value = '201';
     submitForm('[data-testid="assign-room-form"]');
 
@@ -59,10 +83,9 @@ describe('Employee Portal — Happy Path Mock Tests', () => {
     });
 
     expect(mockBackend.checkIns).toEqual([
-      { room_unit_id: '201', guest_name: 'Client One' },
+      { reservation_id: 'RES-001', room_unit_id: '201' },
     ]);
 
-    // View Housekeeping in read-only mode
     navigateHash('#housekeeping');
 
     await waitFor(() => {
@@ -75,7 +98,7 @@ describe('Employee Portal — Happy Path Mock Tests', () => {
     });
   });
 
-  test('Cleaning Staff (cleaning_staff): logs in and transitions room 203 from dirty to cleaning to clean', async () => {
+  test('Cleaning Staff (cleaning_staff): sees only housekeeping tab and transitions room 203 to clean', async () => {
     await mountPortal('employee', '#login');
     await loginEmployee('cleaning1@example.com', 'Cleaning1Pass');
 
@@ -88,8 +111,26 @@ describe('Employee Portal — Happy Path Mock Tests', () => {
       ).toBe('dirty');
     });
 
-    // Start cleaning room 203
+    expect(
+      document.querySelector('[data-testid="nav-room-management"]').hidden
+    ).toBe(true);
+    expect(document.querySelector('[data-testid="nav-check-in"]').hidden).toBe(
+      true
+    );
+    expect(
+      document.querySelector('[data-testid="nav-housekeeping"]').hidden
+    ).toBe(false);
+    expect(document.querySelector('[data-testid="nav-staff"]').hidden).toBe(
+      true
+    );
+
     document.querySelector('[data-testid="hk-start-203"]').click();
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-testid="hk-row-203"]')).toBeNull();
+    });
+
+    document.querySelector('[data-testid="hk-filter-cleaning"]').click();
 
     await waitFor(() => {
       expect(
@@ -97,14 +138,12 @@ describe('Employee Portal — Happy Path Mock Tests', () => {
       ).toBe('cleaning');
     });
 
-    // Finish cleaning room 203 (vacant -> clean)
     document.querySelector('[data-testid="hk-finish-203"]').click();
 
     await waitFor(() => {
       expect(document.querySelector('[data-testid="hk-row-203"]')).toBeNull();
     });
 
-    // Confirm room 203 is now marked clean under All Rooms
     document.querySelector('[data-testid="hk-filter-all"]').click();
 
     await waitFor(() => {
@@ -114,7 +153,7 @@ describe('Employee Portal — Happy Path Mock Tests', () => {
     });
   });
 
-  test('Administrator (admin): logs in, creates a new room category, and views Staff & Payroll', async () => {
+  test('Administrator (admin): logs in, creates a room category, and runs payroll in Staff & Payroll', async () => {
     await mountPortal('employee', '#login');
     await loginEmployee('admin@example.com', 'AdminPass123');
 
@@ -127,7 +166,6 @@ describe('Employee Portal — Happy Path Mock Tests', () => {
       );
     });
 
-    // Create new room category (FR-14)
     document.querySelector('[data-testid="rm-input-name"]').value =
       'Presidential Suite';
     document.querySelector('[data-testid="rm-select-type"]').value = 'suite';
@@ -146,7 +184,6 @@ describe('Employee Portal — Happy Path Mock Tests', () => {
       expect(createdRow.textContent).toContain('$3500 MXN');
     });
 
-    // Open Staff & Payroll section
     navigateHash('#staff');
 
     await waitFor(() => {
@@ -154,6 +191,17 @@ describe('Employee Portal — Happy Path Mock Tests', () => {
       expect(staffView).not.toBeNull();
       expect(staffView.textContent).toContain('Booking Staff One');
       expect(staffView.textContent).toContain('Cleaning Staff One');
+    });
+
+    document.querySelector('[data-testid="run-payroll-btn"]').click();
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="payroll-success"]').textContent
+      ).toContain('Payroll executed successfully');
+      expect(
+        document.querySelector('[data-testid="payroll-count"]').textContent
+      ).toBe('2');
     });
   });
 });

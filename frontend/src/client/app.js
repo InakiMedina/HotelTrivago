@@ -1,7 +1,10 @@
 import {
-  apiRequest,
+  ApiError,
+  cancelReservation,
   checkHealth,
   confirmPasswordReset,
+  createReservation,
+  fetchMyReservations,
   fetchRoomDetail,
   fetchRooms,
   login,
@@ -366,8 +369,22 @@ async function renderRoomsView() {
       state.rooms = await loadRooms();
       renderRoomCards(state.rooms);
     } catch (err) {
-      errorBox.textContent = `Could not load rooms from backend (${err.message}). Toggle "Mode: Seed Preview" above to preview the UI offline.`;
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : 'Check your internet connection';
+      errorBox.innerHTML = `
+        <div class="row-between">
+          <span>${escapeHtml(message)}</span>
+          <button type="button" class="btn btn-secondary btn-sm" data-testid="retry-rooms-btn">
+            Retry
+          </button>
+        </div>
+      `;
       errorBox.hidden = false;
+      errorBox
+        .querySelector('[data-testid="retry-rooms-btn"]')
+        .addEventListener('click', executeSearch);
       renderRoomCards([]);
     }
   };
@@ -401,7 +418,8 @@ async function renderRoomDetailView(roomId) {
       room = SEED_ROOMS.find((r) => r._id === roomId) || null;
       if (!room) throw new Error('Room not found');
     } else {
-      room = await fetchRoomDetail(roomId);
+      const data = await fetchRoomDetail(roomId);
+      room = data?.room || data;
     }
   } catch {
     appRoot.innerHTML = `
@@ -562,7 +580,7 @@ async function renderRoomDetailView(roomId) {
     }
 
     try {
-      await apiRequest('/api/reservations', { method: 'POST', body: payload });
+      await createReservation(payload);
       bookingSuccess.textContent = 'Reservation created successfully.';
       bookingSuccess.hidden = false;
     } catch (err) {
@@ -859,11 +877,23 @@ function renderResetPasswordView(params) {
     });
 }
 
-function renderAccountView() {
+async function renderAccountView() {
   const user = getStoredUser();
   if (!user) {
     navigate('#login');
     return;
+  }
+
+  let reservations = [];
+  let loadError = '';
+
+  if (!state.previewMode) {
+    try {
+      const data = await fetchMyReservations();
+      reservations = Array.isArray(data) ? data : data?.reservations || [];
+    } catch (err) {
+      loadError = err.message;
+    }
   }
 
   appRoot.innerHTML = `
@@ -876,11 +906,65 @@ function renderAccountView() {
 
     <section class="card" data-testid="account-reservations">
       <h2>My Reservations</h2>
-      <p class="room-meta">
-        Your upcoming virtual room bookings and cancellation options will appear here once Phase 2 reservation endpoints are connected.
-      </p>
+      ${
+        loadError
+          ? `<div class="alert alert-error" data-testid="account-reservations-error">${escapeHtml(loadError)}</div>`
+          : ''
+      }
+      <div data-testid="account-action-error" class="alert alert-error" hidden></div>
+      ${
+        reservations.length === 0
+          ? '<p class="room-meta" data-testid="empty-reservations">You have no reservations yet.</p>'
+          : `
+        <div class="stack" data-testid="reservations-list">
+          ${reservations
+            .map((res) => {
+              const id = escapeHtml(res.id || res._id);
+              const status = escapeHtml(res.status || 'reserved');
+              const cancellable =
+                res.status === 'reserved' || res.status === 'Virtual_Reserved';
+              return `
+                <article class="card" data-testid="reservation-card-${id}">
+                  <div class="row-between">
+                    <div>
+                      <strong>Reservation ${id}</strong>
+                      <div class="room-meta">
+                        Room: ${escapeHtml(res.room_type_id || '')}
+                        &middot; ${escapeHtml(res.check_in || '')} to ${escapeHtml(res.check_out || '')}
+                        &middot; Status: <span data-testid="reservation-status-${id}">${status}</span>
+                      </div>
+                    </div>
+                    ${
+                      cancellable
+                        ? `<button type="button" class="btn btn-secondary btn-sm" data-cancel-reservation="${id}" data-testid="cancel-reservation-${id}">Cancel</button>`
+                        : ''
+                    }
+                  </div>
+                </article>
+              `;
+            })
+            .join('')}
+        </div>
+      `
+      }
     </section>
   `;
+
+  const actionError = document.querySelector(
+    '[data-testid="account-action-error"]'
+  );
+  document.querySelectorAll('[data-cancel-reservation]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      actionError.hidden = true;
+      try {
+        await cancelReservation(btn.dataset.cancelReservation);
+        await renderAccountView();
+      } catch (err) {
+        actionError.textContent = err.message;
+        actionError.hidden = false;
+      }
+    });
+  });
 }
 
 async function router() {
@@ -894,7 +978,7 @@ async function router() {
   } else if (path === 'reset-password') {
     renderResetPasswordView(params);
   } else if (path === 'account') {
-    renderAccountView();
+    await renderAccountView();
   } else if (path.startsWith('room/')) {
     const roomId = decodeURIComponent(path.slice('room/'.length));
     await renderRoomDetailView(roomId);
