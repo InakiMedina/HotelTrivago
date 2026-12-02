@@ -5,12 +5,14 @@ import {
   apiRequest,
   cancelReservation,
   confirmPasswordReset,
+  createPaymentCard,
   createReservation,
   deleteRoomType,
   fetchAdminStaff,
   fetchCurrentUser,
   fetchHousekeepingRooms,
   fetchMyReservations,
+  fetchPaymentCards,
   fetchPayrollHistory,
   fetchRooms,
   fetchStaffReservations,
@@ -130,6 +132,8 @@ describe('Shared API Client — Unit Tests', () => {
     });
     await fetchMyReservations();
     await createReservation({ room_type_id: 'R-002' });
+    await fetchPaymentCards();
+    await createPaymentCard({ holder_name: 'Guest' });
     await cancelReservation('RES-001');
     await updateRoomType('R-002', { name: 'Updated' });
     await deleteRoomType('R-002');
@@ -153,6 +157,8 @@ describe('Shared API Client — Unit Tests', () => {
       '/api/rooms?room_type=double&amenities=wifi&amenities=balcony',
       '/api/reservations',
       '/api/reservations',
+      '/api/payment-cards',
+      '/api/payment-cards',
       '/api/reservations/RES-001/cancel',
       '/api/admin/rooms/R-002',
       '/api/admin/rooms/R-002',

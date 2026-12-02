@@ -45,9 +45,18 @@ def test_cors_allows_configured_origins(db, clock):
     client = app.test_client()
     ok = client.options("/api/rooms", headers={"Origin": "http://localhost:5173"})
     assert ok.headers["Access-Control-Allow-Origin"] == "http://localhost:5173"
+    assert ok.headers["Access-Control-Allow-Credentials"] == "true"
     assert "Authorization" in ok.headers["Access-Control-Allow-Headers"]
     other = client.get("/api/rooms", headers={"Origin": "http://evil.example"})
     assert "Access-Control-Allow-Origin" not in other.headers
+    assert "Access-Control-Allow-Credentials" not in other.headers
+
+
+def test_cors_wildcard_does_not_allow_credentials():
+    app = create_app(Config(jwt_secret="x" * 40, cors_origins="*"), DB=None)
+    response = app.test_client().get("/health", headers={"Origin": "https://demo.example"})
+    assert response.headers["Access-Control-Allow-Origin"] == "https://demo.example"
+    assert "Access-Control-Allow-Credentials" not in response.headers
 
 
 def test_production_requires_a_real_secret():

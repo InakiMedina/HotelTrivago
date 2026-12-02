@@ -197,6 +197,17 @@ export function createReservation(payload) {
   });
 }
 
+export function fetchPaymentCards() {
+  return apiRequest(ENDPOINTS.cards.list);
+}
+
+export function createPaymentCard(payload) {
+  return apiRequest(ENDPOINTS.cards.create, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
 export function cancelReservation(reservationId) {
   return apiRequest(ENDPOINTS.reservations.cancel(reservationId), {
     method: 'POST',

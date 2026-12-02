@@ -411,6 +411,11 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
         document.querySelector('[data-testid="booking-form"]')
       ).not.toBeNull();
     });
+    document.querySelector('[data-testid="booking-card-holder"]').value =
+      'Client One';
+    document.querySelector('[data-testid="booking-card-number"]').value =
+      '4111111111111111';
+    document.querySelector('[data-testid="booking-card-cvv"]').value = '123';
     submitForm('[data-testid="booking-form"]');
     await waitFor(() => {
       expect(
