@@ -214,6 +214,7 @@ export function createMockBackend(config = {}) {
   ];
 
   const payouts = [];
+  const paymentCards = [];
   const reservations = [
     {
       id: 'RES-202',
@@ -364,6 +365,23 @@ export function createMockBackend(config = {}) {
 
     if (method === 'GET' && pathname === '/api/reservations') {
       return jsonResponse(200, { reservations });
+    }
+
+    if (method === 'GET' && pathname === '/api/payment-cards') {
+      return jsonResponse(200, { cards: paymentCards });
+    }
+
+    if (method === 'POST' && pathname === '/api/payment-cards') {
+      const card = {
+        id: `CARD-${String(paymentCards.length + 1).padStart(3, '0')}`,
+        holder_name: body.holder_name,
+        brand: 'visa',
+        last4: String(body.card_number).replace(/\D/g, '').slice(-4),
+        exp_month: body.exp_month,
+        exp_year: body.exp_year,
+      };
+      paymentCards.push(card);
+      return jsonResponse(201, { card });
     }
 
     if (method === 'POST' && pathname === '/api/reservations') {
@@ -538,6 +556,7 @@ export function createMockBackend(config = {}) {
     rooms,
     roomUnits,
     reservations,
+    paymentCards,
     checkIns,
     payouts,
   };

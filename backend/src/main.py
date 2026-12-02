@@ -38,6 +38,8 @@ def create_app(config: Config | None = None, **overrides) -> Flask:
             response.headers["Vary"] = "Origin"
             response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
             response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+            if origin in origins and "*" not in origins:
+                response.headers["Access-Control-Allow-Credentials"] = "true"
         return response
 
     if config.auto_setup_db:

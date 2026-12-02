@@ -3,7 +3,9 @@ import {
   cancelReservation,
   checkHealth,
   confirmPasswordReset,
+  createPaymentCard,
   createReservation,
+  fetchPaymentCards,
   fetchMyReservations,
   fetchRoomDetail,
   fetchRooms,
@@ -435,6 +437,7 @@ async function renderRoomDetailView(roomId) {
   const user = getStoredUser();
   const photos = Array.isArray(room.photos) ? room.photos : [];
   const pricePerNight = getRoomPricePesos(room);
+  const currentYear = Number(getTodayIsoDate().slice(0, 4));
   const nights = Math.max(
     1,
     diffDays(state.search.checkIn, state.search.checkOut) || 1
@@ -506,6 +509,49 @@ async function renderRoomDetailView(roomId) {
             </div>
           </div>
 
+          ${
+            state.previewMode
+              ? ''
+              : `
+          <div class="field">
+            <label for="booking-card">Payment card</label>
+            <select id="booking-card" name="cardId" data-testid="booking-card">
+              <option value="new">Add a payment card</option>
+            </select>
+            <small data-testid="booking-card-status" class="room-meta" aria-live="polite"></small>
+          </div>
+          <div class="form-grid" data-testid="booking-new-card">
+            <div class="field">
+              <label for="booking-card-holder">Cardholder name</label>
+              <input id="booking-card-holder" name="holder_name" autocomplete="cc-name" maxlength="100" data-testid="booking-card-holder" />
+            </div>
+            <div class="field">
+              <label for="booking-card-number">Card number</label>
+              <input id="booking-card-number" name="card_number" autocomplete="cc-number" inputmode="numeric" data-testid="booking-card-number" />
+            </div>
+            <div class="field">
+              <label for="booking-card-cvv">Security code</label>
+              <input id="booking-card-cvv" name="cvv" autocomplete="cc-csc" inputmode="numeric" data-testid="booking-card-cvv" />
+            </div>
+            <div class="field">
+              <label for="booking-card-month">Expiry month</label>
+              <input id="booking-card-month" name="exp_month" type="number" min="1" max="12" value="12" />
+            </div>
+            <div class="field">
+              <label for="booking-card-year">Expiry year</label>
+              <input
+                id="booking-card-year"
+                name="exp_year"
+                type="number"
+                min="${currentYear}"
+                max="2100"
+                value="${currentYear + 1}"
+              />
+            </div>
+          </div>
+          `
+          }
+
           <p class="room-meta" data-testid="booking-total">
             Estimated total: $${pricePerNight * nights * state.search.rooms} MXN
             (${nights} night(s) &times; ${state.search.rooms} room(s))
@@ -528,6 +574,9 @@ async function renderRoomDetailView(roomId) {
     '[data-testid="booking-success"]'
   );
   const totalEl = document.querySelector('[data-testid="booking-total"]');
+  const cardSelect = document.querySelector('[data-testid="booking-card"]');
+  const newCardFields = document.querySelector('[data-testid="booking-new-card"]');
+  const cardStatus = document.querySelector('[data-testid="booking-card-status"]');
 
   const updateTotal = () => {
     const fd = new FormData(bookingForm);
@@ -537,6 +586,27 @@ async function renderRoomDetailView(roomId) {
   };
 
   bookingForm.addEventListener('input', updateTotal);
+  if (cardSelect) {
+    cardSelect.addEventListener('change', () => {
+      newCardFields.hidden = cardSelect.value !== 'new';
+    });
+
+    fetchPaymentCards()
+      .then((data) => {
+        const cards = Array.isArray(data?.cards) ? data.cards : [];
+        for (const card of cards) {
+          const option = document.createElement('option');
+          option.value = card.id;
+          option.textContent = `${String(card.brand).toUpperCase()} •••• ${card.last4} (exp. ${card.exp_month}/${card.exp_year})`;
+          cardSelect.append(option);
+        }
+        if (cards.length > 0) cardSelect.value = cards[0].id;
+        newCardFields.hidden = cardSelect.value !== 'new';
+      })
+      .catch((err) => {
+        cardStatus.textContent = `Could not load saved cards: ${err.message}. You can add a new card below.`;
+      });
+  }
 
   bookingForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -544,11 +614,12 @@ async function renderRoomDetailView(roomId) {
     bookingSuccess.hidden = true;
 
     const fd = new FormData(bookingForm);
+    const roomCount = Number(fd.get('rooms'));
+    const roomTypeId = room._id || room.id;
     const payload = {
-      room_type_id: room._id || room.id,
       check_in: fd.get('checkIn'),
       check_out: fd.get('checkOut'),
-      rooms: Number(fd.get('rooms')),
+      rooms: [{ room_type_id: roomTypeId, quantity: roomCount }],
       guests: Number(fd.get('guests')),
     };
 
@@ -556,11 +627,11 @@ async function renderRoomDetailView(roomId) {
       checkIn: payload.check_in,
       checkOut: payload.check_out,
       guests: payload.guests,
-      rooms: payload.rooms,
+      rooms: roomCount,
     });
 
     const maxPerRoom = Number(room.max_guests || 4);
-    if (payload.guests > payload.rooms * maxPerRoom) {
+    if (payload.guests > roomCount * maxPerRoom) {
       errors.push(
         `Selected room type allows up to ${maxPerRoom} guest(s) per room.`
       );
@@ -580,6 +651,29 @@ async function renderRoomDetailView(roomId) {
     }
 
     try {
+      if (cardSelect) {
+        if (cardSelect.value === 'new') {
+          const cardData = await createPaymentCard({
+            holder_name: fd.get('holder_name'),
+            card_number: fd.get('card_number'),
+            cvv: fd.get('cvv'),
+            exp_month: Number(fd.get('exp_month')),
+            exp_year: Number(fd.get('exp_year')),
+          });
+          const savedCard = cardData.card;
+          payload.card_id = savedCard.id;
+          const option = document.createElement('option');
+          option.value = savedCard.id;
+          option.textContent = `${String(savedCard.brand).toUpperCase()} •••• ${savedCard.last4} (exp. ${savedCard.exp_month}/${savedCard.exp_year})`;
+          cardSelect.append(option);
+          cardSelect.value = savedCard.id;
+          newCardFields.hidden = true;
+          bookingForm.elements['card_number'].value = '';
+          bookingForm.elements['cvv'].value = '';
+        } else {
+          payload.card_id = cardSelect.value;
+        }
+      }
       await createReservation(payload);
       bookingSuccess.textContent = 'Reservation created successfully.';
       bookingSuccess.hidden = false;
@@ -929,7 +1023,13 @@ async function renderAccountView() {
                     <div>
                       <strong>Reservation ${id}</strong>
                       <div class="room-meta">
-                        Room: ${escapeHtml(res.room_type_id || '')}
+                        Room: ${escapeHtml(
+                          res.room_type_id ||
+                            res.virtual_rooms
+                              ?.map((room) => room.room_type_id)
+                              .join(', ') ||
+                            ''
+                        )}
                         &middot; ${escapeHtml(res.check_in || '')} to ${escapeHtml(res.check_out || '')}
                         &middot; Status: <span data-testid="reservation-status-${id}">${status}</span>
                       </div>

@@ -78,7 +78,7 @@ for the runner implementation.
 | `JWT_SECRET` | dev value | Token signing key. **Required (32+ characters) when `APP_ENV=production`** |
 | `SESSION_TTL_MINUTES` | `480` | Session lifetime |
 | `HOTEL_TIMEZONE` | `America/Mexico_City` | Zone for dates, windows and `TODAY` |
-| `CORS_ORIGINS` | `*` | Comma separated allowed origins |
+| `CORS_ORIGINS` | `*` | Comma separated allowed origins. Credentialed cross-origin requests require explicit origins; `*` does not enable credentials. |
 | `FRONTEND_URL` | `http://localhost:5173` | Base of the password reset link |
 | `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` | unset | Mail catcher for reset emails; without `SMTP_HOST` the email is only logged |
 | `UPLOAD_DIR`, `MAX_UPLOAD_BYTES` | `uploads`, 5 MB | Room photo uploads, served from `/media/` |

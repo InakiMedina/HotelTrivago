@@ -125,6 +125,11 @@ describe('Client Portal — Happy Path Mock Tests', () => {
 
     document.querySelector('[data-testid="booking-rooms"]').value = '1';
     document.querySelector('[data-testid="booking-guests"]').value = '2';
+    document.querySelector('[data-testid="booking-card-holder"]').value =
+      'Client One';
+    document.querySelector('[data-testid="booking-card-number"]').value =
+      '4111111111111111';
+    document.querySelector('[data-testid="booking-card-cvv"]').value = '123';
     submitForm('[data-testid="booking-form"]');
 
     await waitFor(() => {
@@ -134,9 +139,26 @@ describe('Client Portal — Happy Path Mock Tests', () => {
     });
 
     const createdRes = mockBackend.reservations.find(
-      (r) => r.room_type_id === 'R-002'
+      (r) => r.rooms?.[0]?.room_type_id === 'R-002'
     );
     expect(createdRes).toBeDefined();
+    expect(createdRes.rooms).toEqual([
+      { room_type_id: 'R-002', quantity: 1 },
+    ]);
+    expect(createdRes.card_id).toBe(mockBackend.paymentCards[0].id);
+    expect(mockBackend.paymentCards[0].last4).toBe('1111');
+    expect(mockBackend.paymentCards[0]).not.toHaveProperty('card_number');
+    expect(mockBackend.paymentCards[0]).not.toHaveProperty('cvv');
+
+    navigateHash('#room/R-002');
+    await waitFor(() => {
+      expect(document.querySelector('[data-testid="booking-card"]').value).toBe(
+        mockBackend.paymentCards[0].id
+      );
+    });
+    expect(
+      document.querySelector('[data-testid="booking-new-card"]').hidden
+    ).toBe(true);
 
     navigateHash('#account');
 
