@@ -3,11 +3,24 @@ import {
   ApiError,
   ENDPOINTS,
   apiRequest,
+  cancelReservation,
   confirmPasswordReset,
+  createReservation,
   deleteRoomType,
+  fetchAdminStaff,
   fetchCurrentUser,
+  fetchHousekeepingRooms,
+  fetchMyReservations,
+  fetchPayrollHistory,
   fetchRooms,
+  fetchStaffReservations,
+  fetchStaffRooms,
+  finishHousekeepingRoom,
   requestPasswordReset,
+  runPayroll,
+  staffCheckIn,
+  staffCheckOut,
+  startHousekeepingRoom,
   updateRoomType,
 } from '../src/shared/api.js';
 import { clearSession, getToken, saveSession } from '../src/shared/auth.js';
@@ -22,9 +35,24 @@ describe('Shared API Client — Unit Tests', () => {
     clearSession();
   });
 
-  test('ENDPOINTS builds parameterized routes for rooms, admin rooms, and cards', () => {
+  test('ENDPOINTS builds parameterized routes for rooms, reservations, staff, housekeeping, and cards', () => {
     expect(ENDPOINTS.rooms.detail('R-002')).toBe('/api/rooms/R-002');
+    expect(ENDPOINTS.reservations.cancel('RES-1')).toBe(
+      '/api/reservations/RES-1/cancel'
+    );
     expect(ENDPOINTS.adminRooms.update('R-002')).toBe('/api/admin/rooms/R-002');
+    expect(ENDPOINTS.staff.checkIn('RES-1')).toBe(
+      '/api/staff/reservations/RES-1/check-in'
+    );
+    expect(ENDPOINTS.staff.checkOut('RES-1')).toBe(
+      '/api/staff/reservations/RES-1/check-out'
+    );
+    expect(ENDPOINTS.housekeeping.start('203')).toBe(
+      '/api/housekeeping/rooms/203/start'
+    );
+    expect(ENDPOINTS.housekeeping.finish('203')).toBe(
+      '/api/housekeeping/rooms/203/finish'
+    );
     expect(ENDPOINTS.cards.remove('card 1')).toBe('/api/payment-cards/card%201');
   });
 
@@ -54,7 +82,6 @@ describe('Shared API Client — Unit Tests', () => {
     expect(uploadInit.headers['Content-Type']).toBeUndefined();
     expect(uploadInit.body).toBe(formData);
 
-    // 401 with auth=true clears session and throws ApiError with data.message
     globalThis.fetch = vi.fn().mockResolvedValueOnce({
       ok: false,
       status: 401,
@@ -69,7 +96,6 @@ describe('Shared API Client — Unit Tests', () => {
     });
     expect(getToken()).toBeNull();
 
-    // Non-JSON error falls back to HTTP status message
     globalThis.fetch = vi.fn().mockResolvedValueOnce({
       ok: false,
       status: 503,
@@ -102,8 +128,21 @@ describe('Shared API Client — Unit Tests', () => {
       min_price: '',
       amenities: ['wifi', 'balcony'],
     });
+    await fetchMyReservations();
+    await createReservation({ room_type_id: 'R-002' });
+    await cancelReservation('RES-001');
     await updateRoomType('R-002', { name: 'Updated' });
     await deleteRoomType('R-002');
+    await fetchStaffRooms({ assignable: 'true' });
+    await fetchStaffReservations({ status: 'reserved' });
+    await staffCheckIn('RES-001', { room_id: '201' });
+    await staffCheckOut('RES-001');
+    await fetchHousekeepingRooms();
+    await startHousekeepingRoom('203');
+    await finishHousekeepingRoom('203');
+    await fetchAdminStaff();
+    await fetchPayrollHistory();
+    await runPayroll();
 
     const calledUrls = globalThis.fetch.mock.calls.map(([url]) => url);
     expect(calledUrls).toEqual([
@@ -112,8 +151,21 @@ describe('Shared API Client — Unit Tests', () => {
       '/api/auth/password-reset/confirm',
       '/api/rooms',
       '/api/rooms?room_type=double&amenities=wifi&amenities=balcony',
+      '/api/reservations',
+      '/api/reservations',
+      '/api/reservations/RES-001/cancel',
       '/api/admin/rooms/R-002',
       '/api/admin/rooms/R-002',
+      '/api/staff/rooms?assignable=true',
+      '/api/staff/reservations?status=reserved',
+      '/api/staff/reservations/RES-001/check-in',
+      '/api/staff/reservations/RES-001/check-out',
+      '/api/housekeeping/rooms?status=needs_cleaning',
+      '/api/housekeeping/rooms/203/start',
+      '/api/housekeeping/rooms/203/finish',
+      '/api/admin/staff',
+      '/api/admin/payroll',
+      '/api/admin/payroll/run',
     ]);
   });
 });

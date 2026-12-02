@@ -45,23 +45,22 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
       ).toBe('API: Offline');
     });
 
-    // Empty login
     submitForm('[data-testid="employee-login-form"]');
     await waitFor(() => {
       expect(
-        document.querySelector('[data-testid="employee-login-error"]').textContent
+        document.querySelector('[data-testid="employee-login-error"]')
+          .textContent
       ).toBe('Invalid email or password');
     });
 
-    // Invalid credentials (401)
     await loginEmployee('admin@example.com', 'WrongPass');
     await waitFor(() => {
       expect(
-        document.querySelector('[data-testid="employee-login-error"]').textContent
+        document.querySelector('[data-testid="employee-login-error"]')
+          .textContent
       ).toBe('Invalid email or password');
     });
 
-    // Client role (U-01) denied employee portal
     await loginEmployee('client1@example.com', 'Client1Pass');
     await waitFor(() => {
       const denied = document.querySelector('[data-testid="access-denied"]');
@@ -69,11 +68,12 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
       expect(denied.textContent).toContain('Return to Client Portal');
     });
 
-    // Logout client and log in as booking_staff -> denied room-management
     document.querySelector('[data-testid="employee-logout-btn"]').click();
     await loginEmployee('booking1@example.com', 'Booking1Pass');
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="check-in-view"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="check-in-view"]')
+      ).not.toBeNull();
     });
 
     navigateHash('#room-management');
@@ -83,13 +83,13 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
       expect(denied.textContent).toContain('Go to My Workspace');
     });
 
-    // Unknown section redirects to default workspace
     navigateHash('#nonexistent-tab');
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="check-in-view"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="check-in-view"]')
+      ).not.toBeNull();
     });
 
-    // Cleaning staff denied check-in
     document.querySelector('[data-testid="employee-logout-btn"]').click();
     await loginEmployee('cleaning1@example.com', 'Cleaning1Pass');
     await waitFor(() => {
@@ -100,7 +100,9 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
 
     navigateHash('#check-in');
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="access-denied"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="access-denied"]')
+      ).not.toBeNull();
     });
   });
 
@@ -111,10 +113,11 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
     await loginEmployee('admin@example.com', 'AdminPass123');
 
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="rm-row-R-002"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="rm-row-R-002"]')
+      ).not.toBeNull();
     });
 
-    // Validation errors: empty name & invalid price
     submitForm('[data-testid="room-crud-form"]');
     await waitFor(() => {
       expect(
@@ -131,13 +134,12 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
       ).toContain('Price must be greater than 0');
     });
 
-    // Edit R-002 then cancel edit
     document.querySelector('[data-testid="rm-edit-R-002"]').click();
     await waitFor(() => {
       expect(document.getElementById('cancel-edit-btn')).not.toBeNull();
-      expect(document.querySelector('[data-testid="rm-input-name"]').value).toBe(
-        'Deluxe Double'
-      );
+      expect(
+        document.querySelector('[data-testid="rm-input-name"]').value
+      ).toBe('Deluxe Double');
     });
 
     document.getElementById('cancel-edit-btn').click();
@@ -145,7 +147,6 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
       expect(document.getElementById('cancel-edit-btn')).toBeNull();
     });
 
-    // Edit R-002 and save changes (PUT)
     document.querySelector('[data-testid="rm-edit-R-002"]').click();
     await waitFor(() => {
       expect(document.getElementById('cancel-edit-btn')).not.toBeNull();
@@ -161,7 +162,6 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
       expect(row.textContent).toContain('$1750 MXN');
     });
 
-    // Delete R-005 while editing it (DELETE)
     document.querySelector('[data-testid="rm-edit-R-005"]').click();
     await waitFor(() => {
       expect(document.getElementById('cancel-edit-btn')).not.toBeNull();
@@ -174,11 +174,17 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
     });
   });
 
-  test('Check-in rejects unassignable rooms (BR-38), handles checkout, and handles API errors', async () => {
+  test('Check-in rejects unassignable rooms (BR-38), handles Live checkout, and handles API errors', async () => {
     createMockBackend({
       failRoutes: {
-        'POST /api/check-in': { status: 500, body: { error: 'Check-in service down' } },
-        'POST /api/auth/logout': { status: 500, body: { error: 'Token revoked' } },
+        'POST /api/staff/reservations/RES-FAIL/check-in': {
+          status: 500,
+          body: { error: 'Check-in service down' },
+        },
+        'POST /api/auth/logout': {
+          status: 500,
+          body: { error: 'Token revoked' },
+        },
       },
     });
 
@@ -186,10 +192,11 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
     await loginEmployee('booking1@example.com', 'Booking1Pass');
 
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="check-in-view"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="check-in-view"]')
+      ).not.toBeNull();
     });
 
-    // Missing guest name
     submitForm('[data-testid="assign-room-form"]');
     await waitFor(() => {
       expect(
@@ -197,8 +204,7 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
       ).toContain('Guest name or reservation ID is required.');
     });
 
-    // Occupied/dirty room 202 rejected (BR-38)
-    document.querySelector('[data-testid="ci-input-guest"]').value = 'Guest X';
+    document.querySelector('[data-testid="ci-input-guest"]').value = 'RES-001';
     document.querySelector('[data-testid="ci-select-unit"]').value = '202';
     submitForm('[data-testid="assign-room-form"]');
     await waitFor(() => {
@@ -207,7 +213,7 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
       ).toContain('Assignment rejected: room 202 is occupied and dirty');
     });
 
-    // Live API error on valid room 201
+    document.querySelector('[data-testid="ci-input-guest"]').value = 'RES-FAIL';
     document.querySelector('[data-testid="ci-select-unit"]').value = '201';
     submitForm('[data-testid="assign-room-form"]');
     await waitFor(() => {
@@ -216,10 +222,11 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
       ).toContain('Check-in service down');
     });
 
-    // Check out occupied rooms 202 (dirty) and 204 (cleaning)
     document.querySelector('[data-testid="checkout-btn-202"]').click();
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="checkout-btn-202"]')).toBeNull();
+      expect(
+        document.querySelector('[data-testid="checkout-btn-202"]')
+      ).toBeNull();
       expect(
         document.querySelector('[data-testid="unit-row-202"]').textContent
       ).toContain('vacant');
@@ -227,10 +234,11 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
 
     document.querySelector('[data-testid="checkout-btn-204"]').click();
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="checkout-btn-204"]')).toBeNull();
+      expect(
+        document.querySelector('[data-testid="checkin-error"]').textContent
+      ).toContain('No active reservation linked to room 204');
     });
 
-    // Logout still clears session when backend logout errors
     document.querySelector('[data-testid="employee-logout-btn"]').click();
     await waitFor(() => {
       expect(
@@ -239,27 +247,26 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
     });
   });
 
-  test('Seed Preview mode covers admin CRUD, check-in BR-33, and occupied housekeeping BR-33', async () => {
+  test('Seed Preview mode covers admin CRUD, check-in BR-33, checkout, housekeeping BR-33, and payroll', async () => {
     await mountPortal('employee', '#login');
 
-    // Toggle Seed Preview
     document.querySelector('[data-testid="toggle-preview-mode"]').click();
 
     await waitFor(() => {
       expect(
-        document.querySelector('[data-testid="toggle-preview-mode"]').textContent
+        document.querySelector('[data-testid="toggle-preview-mode"]')
+          .textContent
       ).toBe('Mode: Seed Preview');
     });
 
-    // Invalid preview login
     await loginEmployee('admin@example.com', 'WrongPass');
     await waitFor(() => {
       expect(
-        document.querySelector('[data-testid="employee-login-error"]').textContent
+        document.querySelector('[data-testid="employee-login-error"]')
+          .textContent
       ).toBe('Invalid email or password');
     });
 
-    // Valid preview login as admin
     await loginEmployee('admin@example.com', 'AdminPass123');
     await waitFor(() => {
       expect(
@@ -267,14 +274,15 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
       ).not.toBeNull();
     });
 
-    // Create, edit, and delete in preview mode
     document.querySelector('[data-testid="rm-input-name"]').value = 'Loft';
     document.querySelector('[data-testid="rm-select-type"]').value = 'suite';
     document.querySelector('[data-testid="rm-input-price"]').value = '2800';
     submitForm('[data-testid="room-crud-form"]');
 
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="rm-row-R-006"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="rm-row-R-006"]')
+      ).not.toBeNull();
     });
 
     document.querySelector('[data-testid="rm-edit-R-006"]').click();
@@ -295,13 +303,15 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
       expect(document.querySelector('[data-testid="rm-row-R-006"]')).toBeNull();
     });
 
-    // Preview mode check-in transitions room 201 to occupied/dirty
     navigateHash('#check-in');
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="check-in-view"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="check-in-view"]')
+      ).not.toBeNull();
     });
 
-    document.querySelector('[data-testid="ci-input-guest"]').value = 'Preview Guest';
+    document.querySelector('[data-testid="ci-input-guest"]').value =
+      'Preview Guest';
     document.querySelector('[data-testid="ci-select-unit"]').value = '201';
     submitForm('[data-testid="assign-room-form"]');
 
@@ -311,8 +321,23 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
       ).toContain('transitioned to dirty (BR-33)');
     });
 
-    // Housekeeping: finishing an occupied room (204) keeps it dirty (BR-33)
+    document.querySelector('[data-testid="checkout-btn-202"]').click();
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="checkout-btn-202"]')
+      ).toBeNull();
+    });
+
     navigateHash('#housekeeping');
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="hk-status-203"]').textContent
+      ).toBe('dirty');
+    });
+
+    document.querySelector('[data-testid="hk-start-203"]').click();
+    document.querySelector('[data-testid="hk-filter-cleaning"]').click();
+
     await waitFor(() => {
       expect(
         document.querySelector('[data-testid="hk-status-204"]').textContent
@@ -320,23 +345,33 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
     });
 
     document.querySelector('[data-testid="hk-finish-204"]').click();
+    document.querySelector('[data-testid="hk-filter-dirty"]').click();
     await waitFor(() => {
       expect(
         document.querySelector('[data-testid="hk-status-204"]').textContent
       ).toBe('dirty');
     });
 
-    // Filter toggles (All -> Needs Cleaning)
     document.querySelector('[data-testid="hk-filter-all"]').click();
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="hk-row-101"]')).not.toBeNull();
-    });
-    document.querySelector('[data-testid="hk-filter-dirty"]').click();
-    await waitFor(() => {
-      expect(document.querySelector('[data-testid="hk-row-101"]')).toBeNull();
+      expect(
+        document.querySelector('[data-testid="hk-row-101"]')
+      ).not.toBeNull();
     });
 
-    // Logout in preview mode
+    navigateHash('#staff');
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="run-payroll-btn"]')
+      ).not.toBeNull();
+    });
+    document.querySelector('[data-testid="run-payroll-btn"]').click();
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="payroll-success"]').textContent
+      ).toContain('Preview mode');
+    });
+
     document.querySelector('[data-testid="employee-logout-btn"]').click();
     await waitFor(() => {
       expect(
@@ -345,10 +380,26 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
     });
   });
 
-  test('shows Room Management load error when GET /api/rooms fails', async () => {
+  test('shows load errors when admin/staff/housekeeping/check-in endpoints fail', async () => {
     createMockBackend({
       failRoutes: {
         'GET /api/rooms': { status: 500, body: { error: 'Catalog unavailable' } },
+        'GET /api/staff/rooms': {
+          status: 500,
+          body: { error: 'Units unavailable' },
+        },
+        'GET /api/housekeeping/rooms': {
+          status: 500,
+          body: { error: 'Housekeeping unavailable' },
+        },
+        'GET /api/admin/staff': {
+          status: 500,
+          body: { error: 'Staff unavailable' },
+        },
+        'POST /api/admin/payroll/run': {
+          status: 500,
+          body: { error: 'Payroll failed' },
+        },
       },
     });
 
@@ -356,9 +407,38 @@ describe('Employee Portal — RBAC, Errors, CRUD & Preview Mode', () => {
     await loginEmployee('admin@example.com', 'AdminPass123');
 
     await waitFor(() => {
-      const view = document.querySelector('[data-testid="room-management-view"]');
-      expect(view).not.toBeNull();
-      expect(view.textContent).toContain('Catalog unavailable');
+      expect(
+        document.querySelector('[data-testid="room-management-view"]')
+          .textContent
+      ).toContain('Catalog unavailable');
+    });
+
+    navigateHash('#check-in');
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="checkin-load-error"]').textContent
+      ).toContain('Units unavailable');
+    });
+
+    navigateHash('#housekeeping');
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="hk-error"]').textContent
+      ).toContain('Housekeeping unavailable');
+    });
+
+    navigateHash('#staff');
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="staff-load-error"]').textContent
+      ).toContain('Staff unavailable');
+    });
+
+    document.querySelector('[data-testid="run-payroll-btn"]').click();
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="payroll-error"]').textContent
+      ).toContain('Payroll failed');
     });
   });
 });

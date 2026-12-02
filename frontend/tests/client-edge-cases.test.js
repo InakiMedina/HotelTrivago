@@ -17,11 +17,11 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
     cleanupPortal();
   });
 
-  test('shows API Offline when health fails and displays search/API errors', async () => {
+  test('shows TC-020 network message with Retry button and handles server/validation errors', async () => {
     createMockBackend({
       failRoutes: {
         'GET /health': new Error('Network down'),
-        'GET /api/rooms': { status: 500, body: { error: 'Backend exploded' } },
+        'GET /api/rooms': new Error('Failed to fetch'),
       },
     });
 
@@ -33,12 +33,33 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toBe('API: Offline');
       expect(
         document.querySelector('[data-testid="search-error"]').textContent
-      ).toContain('Backend exploded');
-      expect(document.querySelector('[data-testid="empty-rooms"]')).not.toBeNull();
+      ).toContain('Check your internet connection');
+      expect(
+        document.querySelector('[data-testid="retry-rooms-btn"]')
+      ).not.toBeNull();
     });
 
-    // Client-side search & price validation error
-    document.querySelector('[data-testid="input-check-in"]').value = '2020-01-01';
+    createMockBackend({
+      failRoutes: {
+        'GET /api/rooms': {
+          status: 500,
+          body: { error: 'Something went wrong on our side. Please try again.' },
+        },
+      },
+    });
+    document.querySelector('[data-testid="retry-rooms-btn"]').click();
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="search-error"]').textContent
+      ).toContain('Something went wrong on our side. Please try again.');
+      expect(
+        document.querySelector('[data-testid="empty-rooms"]')
+      ).not.toBeNull();
+    });
+
+    document.querySelector('[data-testid="input-check-in"]').value =
+      '2020-01-01';
     document.querySelector('[data-testid="input-min-price"]').value = '3000';
     document.querySelector('[data-testid="input-max-price"]').value = '1000';
     submitForm('[data-testid="search-form"]');
@@ -53,7 +74,7 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
     });
   });
 
-  test('Seed Preview mode supports local filtering, sorting, room detail, auth, booking, and reset', async () => {
+  test('Seed Preview mode supports local filtering, sorting, room detail, auth, booking, account, and reset', async () => {
     createMockBackend({
       failRoutes: {
         'GET /health': { status: 200, body: { status: 'degraded' } },
@@ -68,17 +89,18 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toBe('API: Offline');
     });
 
-    // Toggle to Seed Preview
     document.querySelector('[data-testid="toggle-preview-mode"]').click();
 
     await waitFor(() => {
       expect(
-        document.querySelector('[data-testid="toggle-preview-mode"]').textContent
+        document.querySelector('[data-testid="toggle-preview-mode"]')
+          .textContent
       ).toBe('Mode: Seed Preview');
-      expect(document.querySelectorAll('[data-testid^="room-card-"]').length).toBe(5);
+      expect(document.querySelectorAll('[data-testid^="room-card-"]').length).toBe(
+        5
+      );
     });
 
-    // Local filter: minPrice + maxPrice + roomType + amenities + sort desc
     document.querySelector('[data-testid="input-min-price"]').value = '1000';
     document.querySelector('[data-testid="input-max-price"]').value = '2600';
     document.querySelector('[data-testid="select-room-type"]').value = 'suite';
@@ -93,7 +115,6 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       expect(cards).toEqual(['room-card-R-004', 'room-card-R-003']);
     });
 
-    // Local sort asc
     document.querySelector('[data-testid="select-sort"]').value = 'price_asc';
     submitForm('[data-testid="search-form"]');
 
@@ -104,7 +125,6 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       expect(cards).toEqual(['room-card-R-003', 'room-card-R-004']);
     });
 
-    // Room not found in preview mode
     navigateHash('#room/R-999');
     await waitFor(() => {
       expect(
@@ -112,14 +132,16 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).not.toBeNull();
     });
 
-    // Register in preview mode (duplicate & success)
     navigateHash('#register');
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="register-form"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="register-form"]')
+      ).not.toBeNull();
     });
     document.querySelector('[data-testid="register-email"]').value =
       'client1@example.com';
-    document.querySelector('[data-testid="register-password"]').value = 'ValidPass123';
+    document.querySelector('[data-testid="register-password"]').value =
+      'ValidPass123';
     submitForm('[data-testid="register-form"]');
 
     await waitFor(() => {
@@ -138,14 +160,16 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toContain('preview mode');
     });
 
-    // Login in preview mode (invalid & valid)
     navigateHash('#login');
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="login-form"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="login-form"]')
+      ).not.toBeNull();
     });
     document.querySelector('[data-testid="login-email"]').value =
       'client1@example.com';
-    document.querySelector('[data-testid="login-password"]').value = 'WrongPass1';
+    document.querySelector('[data-testid="login-password"]').value =
+      'WrongPass1';
     submitForm('[data-testid="login-form"]');
 
     await waitFor(() => {
@@ -154,7 +178,8 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toBe('Invalid email or password');
     });
 
-    document.querySelector('[data-testid="login-password"]').value = 'Client1Pass';
+    document.querySelector('[data-testid="login-password"]').value =
+      'Client1Pass';
     submitForm('[data-testid="login-form"]');
 
     await waitFor(() => {
@@ -163,10 +188,18 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toBe('Client One');
     });
 
-    // Booking in preview mode + input event total recalculation + capacity error (BR-04)
+    navigateHash('#account');
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="empty-reservations"]')
+      ).not.toBeNull();
+    });
+
     navigateHash('#room/R-001');
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="booking-form"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="booking-form"]')
+      ).not.toBeNull();
     });
 
     document.querySelector('[data-testid="booking-rooms"]').value = '1';
@@ -191,30 +224,41 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toContain('Preview mode');
     });
 
-    // Logout in preview mode
     document.querySelector('[data-testid="logout-btn"]').click();
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="login-view"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="login-view"]')
+      ).not.toBeNull();
     });
   });
 
-  test('handles Live API room-not-found, auth errors, password reset, account guard, and booking errors', async () => {
+  test('handles Live API errors across auth, reset-password, room-not-found, account, booking, and logout', async () => {
     createMockBackend({
       roomsEnvelope: 'rooms',
       failRoutes: {
-        'POST /api/reservations': { status: 409, body: { error: 'Overbooking limit exceeded' } },
-        'POST /api/auth/logout': { status: 500, body: { error: 'Already expired' } },
+        'GET /api/reservations': {
+          status: 500,
+          body: { error: 'Reservations unavailable' },
+        },
+        'POST /api/reservations': {
+          status: 409,
+          body: { error: 'Overbooking limit exceeded' },
+        },
+        'POST /api/auth/logout': {
+          status: 500,
+          body: { error: 'Already expired' },
+        },
       },
     });
 
     await mountPortal('client', '#account');
 
-    // Unauthenticated #account redirects to #login
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="login-view"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="login-view"]')
+      ).not.toBeNull();
     });
 
-    // Empty login fields
     submitForm('[data-testid="login-form"]');
     await waitFor(() => {
       expect(
@@ -222,10 +266,10 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toBe('Invalid email or password');
     });
 
-    // Live API 401 login
     document.querySelector('[data-testid="login-email"]').value =
       'client1@example.com';
-    document.querySelector('[data-testid="login-password"]').value = 'WrongPass1';
+    document.querySelector('[data-testid="login-password"]').value =
+      'WrongPass1';
     submitForm('[data-testid="login-form"]');
     await waitFor(() => {
       expect(
@@ -233,13 +277,15 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toBe('Invalid email or password');
     });
 
-    // Register validation errors + 409 duplicate
     navigateHash('#register');
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="register-form"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="register-form"]')
+      ).not.toBeNull();
     });
     document.querySelector('[data-testid="register-email"]').value = 'bademail';
-    document.querySelector('[data-testid="register-password"]').value = 'ValidPass123';
+    document.querySelector('[data-testid="register-password"]').value =
+      'ValidPass123';
     submitForm('[data-testid="register-form"]');
     await waitFor(() => {
       expect(
@@ -259,7 +305,8 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
 
     document.querySelector('[data-testid="register-email"]').value =
       'client1@example.com';
-    document.querySelector('[data-testid="register-password"]').value = 'ValidPass123';
+    document.querySelector('[data-testid="register-password"]').value =
+      'ValidPass123';
     submitForm('[data-testid="register-form"]');
     await waitFor(() => {
       expect(
@@ -267,15 +314,13 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toBe('email already registered');
     });
 
-    // Password reset view (request + confirm + token reuse error)
     navigateHash('#reset-password?token=one-time-tok');
     await waitFor(() => {
-      expect(
-        document.querySelector('[data-testid="reset-token"]').value
-      ).toBe('one-time-tok');
+      expect(document.querySelector('[data-testid="reset-token"]').value).toBe(
+        'one-time-tok'
+      );
     });
 
-    // Invalid email on reset request
     document.querySelector('[data-testid="reset-email"]').value = 'bad';
     submitForm('[data-testid="reset-request-form"]');
     await waitFor(() => {
@@ -284,7 +329,6 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toBe('invalid email');
     });
 
-    // Valid email on reset request
     document.querySelector('[data-testid="reset-email"]').value =
       'client2@example.com';
     submitForm('[data-testid="reset-request-form"]');
@@ -294,7 +338,6 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toContain('valid for 10 minutes');
     });
 
-    // Missing token on confirm
     document.querySelector('[data-testid="reset-token"]').value = '';
     submitForm('[data-testid="reset-confirm-form"]');
     await waitFor(() => {
@@ -303,9 +346,10 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toBe('Reset token is required.');
     });
 
-    // Invalid password on confirm
-    document.querySelector('[data-testid="reset-token"]').value = 'one-time-tok';
-    document.querySelector('[data-testid="reset-new-password"]').value = 'short';
+    document.querySelector('[data-testid="reset-token"]').value =
+      'one-time-tok';
+    document.querySelector('[data-testid="reset-new-password"]').value =
+      'short';
     submitForm('[data-testid="reset-confirm-form"]');
     await waitFor(() => {
       expect(
@@ -313,7 +357,6 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toContain('password length');
     });
 
-    // Valid confirm (first use succeeds, second use fails)
     document.querySelector('[data-testid="reset-new-password"]').value =
       'NewPass2026';
     submitForm('[data-testid="reset-confirm-form"]');
@@ -330,7 +373,6 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).toContain('already used');
     });
 
-    // Room not found (Live API 404)
     navigateHash('#room/R-999');
     await waitFor(() => {
       expect(
@@ -338,22 +380,36 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
       ).not.toBeNull();
     });
 
-    // Login validly, trigger Live API booking 409 error, and test logout when API errors
     navigateHash('#login');
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="login-form"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="login-form"]')
+      ).not.toBeNull();
     });
     document.querySelector('[data-testid="login-email"]').value =
       'client1@example.com';
-    document.querySelector('[data-testid="login-password"]').value = 'Client1Pass';
+    document.querySelector('[data-testid="login-password"]').value =
+      'Client1Pass';
     submitForm('[data-testid="login-form"]');
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="rooms-list"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="rooms-list"]')
+      ).not.toBeNull();
+    });
+
+    navigateHash('#account');
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="account-reservations-error"]')
+          .textContent
+      ).toContain('Reservations unavailable');
     });
 
     navigateHash('#room/R-002');
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="booking-form"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="booking-form"]')
+      ).not.toBeNull();
     });
     submitForm('[data-testid="booking-form"]');
     await waitFor(() => {
@@ -364,7 +420,9 @@ describe('Client Portal — Edge Cases, Errors & Preview Mode', () => {
 
     document.querySelector('[data-testid="logout-btn"]').click();
     await waitFor(() => {
-      expect(document.querySelector('[data-testid="login-view"]')).not.toBeNull();
+      expect(
+        document.querySelector('[data-testid="login-view"]')
+      ).not.toBeNull();
       expect(localStorage.getItem('hoteltrivago_token')).toBeNull();
     });
   });

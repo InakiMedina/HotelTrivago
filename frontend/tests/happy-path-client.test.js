@@ -29,9 +29,11 @@ describe('Client Portal — Happy Path Mock Tests', () => {
       expect(
         document.querySelectorAll('[data-testid^="room-card-"]').length
       ).toBe(5);
+      expect(
+        document.querySelector('[data-testid="nav-employee-portal"]')
+      ).toBeNull();
     });
 
-    // Filter by Double + Balcony + Sort ascending
     document.querySelector('[data-testid="select-room-type"]').value = 'double';
     document.querySelector('[data-testid="amenity-balcony"]').checked = true;
     document.querySelector('[data-testid="select-sort"]').value = 'price_asc';
@@ -45,7 +47,6 @@ describe('Client Portal — Happy Path Mock Tests', () => {
       ).not.toBeNull();
     });
 
-    // Open room R-002 detail (TC-017)
     navigateHash('#room/R-002');
 
     await waitFor(() => {
@@ -64,7 +65,6 @@ describe('Client Portal — Happy Path Mock Tests', () => {
       ).toContain('1500');
     });
 
-    // Register a new client account (TC-001)
     navigateHash('#register');
 
     await waitFor(() => {
@@ -83,15 +83,13 @@ describe('Client Portal — Happy Path Mock Tests', () => {
     submitForm('[data-testid="register-form"]');
 
     await waitFor(() => {
-      const success = document.querySelector(
-        '[data-testid="register-success"]'
-      );
+      const success = document.querySelector('[data-testid="register-success"]');
       expect(success.hidden).toBe(false);
       expect(success.textContent).toContain('Account created successfully');
     });
   });
 
-  test('Registered Client (user): logs in, books R-002, views account, and logs out', async () => {
+  test('Registered Client (user): logs in, books R-002, cancels in My Account, and logs out', async () => {
     await mountPortal('client', '#login');
 
     await waitFor(() => {
@@ -100,7 +98,6 @@ describe('Client Portal — Happy Path Mock Tests', () => {
       ).not.toBeNull();
     });
 
-    // Login as U-01
     document.querySelector('[data-testid="login-email"]').value =
       'client1@example.com';
     document.querySelector('[data-testid="login-password"]').value =
@@ -118,7 +115,6 @@ describe('Client Portal — Happy Path Mock Tests', () => {
       ).not.toBeNull();
     });
 
-    // Open R-002 and submit a valid reservation
     navigateHash('#room/R-002');
 
     await waitFor(() => {
@@ -137,20 +133,36 @@ describe('Client Portal — Happy Path Mock Tests', () => {
       expect(success.textContent).toContain('Reservation created successfully');
     });
 
-    expect(mockBackend.reservations.length).toBe(1);
-    expect(mockBackend.reservations[0].room_type_id).toBe('R-002');
+    const createdRes = mockBackend.reservations.find(
+      (r) => r.room_type_id === 'R-002'
+    );
+    expect(createdRes).toBeDefined();
 
-    // View My Account
     navigateHash('#account');
 
     await waitFor(() => {
       const account = document.querySelector('[data-testid="account-view"]');
       expect(account).not.toBeNull();
       expect(account.textContent).toContain('Client One');
-      expect(account.textContent).toContain('client1@example.com');
+      expect(
+        document.querySelector(
+          `[data-testid="cancel-reservation-${createdRes.id}"]`
+        )
+      ).not.toBeNull();
     });
 
-    // Log out and verify session cleanup (TC-005)
+    document
+      .querySelector(`[data-testid="cancel-reservation-${createdRes.id}"]`)
+      .click();
+
+    await waitFor(() => {
+      expect(
+        document.querySelector(
+          `[data-testid="reservation-status-${createdRes.id}"]`
+        ).textContent
+      ).toBe('cancelled');
+    });
+
     document.querySelector('[data-testid="logout-btn"]').click();
 
     await waitFor(() => {
